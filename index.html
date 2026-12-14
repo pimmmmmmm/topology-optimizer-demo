@@ -1098,6 +1098,46 @@ function gridStep(pxPerMm){
   for (var i = 0; i < steps.length; i++) if (steps[i] * pxPerMm >= 26) return steps[i];
   return 1000;
 }
+
+var TILE = null;
+function makeTile(mat){
+  var T = 256, t = new Uint8ClampedArray(T * T * 3), x, y;
+  var H = function(i, j, sd){ var n = (i * 374761393 + j * 668265263 + sd * 2147483647) | 0; n = (n ^ (n >>> 13)) * 1274126177 | 0; return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  var vn = function(u, v, pu, pv, sd){
+    var i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j; fu = fu * fu * (3 - 2 * fu); fv = fv * fv * (3 - 2 * fv);
+    var i0 = ((i % pu) + pu) % pu, i1 = (i0 + 1) % pu, j0 = ((j % pv) + pv) % pv, j1 = (j0 + 1) % pv;
+    return (H(i0, j0, sd) * (1 - fu) + H(i1, j0, sd) * fu) * (1 - fv) + (H(i0, j1, sd) * (1 - fu) + H(i1, j1, sd) * fu) * fv;
+  };
+  var mx = function(a, b, f){ return a + (b - a) * f; };
+  var cfg = {
+    oak:   { l:[186,128,71],  d:[102,61,28] },
+    alu:   { b:[196,201,209] },
+    steel: { b:[102,110,122] },
+    nylon: { b:[184,178,162] }
+  }[mat];
+  if (!cfg) return null;
+  for (y = 0; y < T; y++) for (x = 0; x < T; x++) {
+    var u = x / T, v = y / T, o = (y * T + x) * 3, r, g, b, f;
+    var fd = 0.3 + 0.7 * Math.min(1, Math.max(0, (vn(u * 2, v * 2, 2, 2, 11) - 0.2) / 0.6));
+    if (mat === 'oak') {
+      var warp = vn(u * 3, v * 2, 3, 2, 1) * 0.65 + vn(u * 8, v * 5, 8, 5, 2) * 0.25;
+      var ring = (u * 14 + warp * 3.2) % 1, late = Math.pow(ring, 2.2) * (1 - 0.75 * Math.min(1, Math.max(0, (ring - 0.85) / 0.15)));
+      var fib = vn(u * 128, v * 8, 128, 8, 3), fib2 = vn(u * 256, v * 24, 256, 24, 4), tone = vn(u * 2, v * 2, 2, 2, 5);
+      f = Math.min(1, Math.max(0, late * 0.85 + (fib - 0.5) * 0.28 + (fib2 - 0.5) * 0.12 + (tone - 0.5) * 0.22));
+      f = mx(0.4, f, fd);
+      var pore = vn(u * 64, v * 4, 64, 4, 6); pore = Math.min(1, Math.max(0, (pore - 0.8) / 0.13)) * (0.4 + 0.6 * late);
+      var k = 1 - 0.3 * pore * fd;
+      r = mx(cfg.l[0], cfg.d[0], f) * k; g = mx(cfg.l[1], cfg.d[1], f) * k; b = mx(cfg.l[2], cfg.d[2], f) * k;
+    } else {
+      if (mat === 'alu') f = (vn(u * 4, v * 128, 4, 128, 7) - 0.5) * 0.55 + (vn(u * 8, v * 256, 8, 256, 8) - 0.5) * 0.3 + (vn(u * 2, v * 2, 2, 2, 9) - 0.5) * 0.9, f *= 0.2;
+      else if (mat === 'steel') f = (vn(u * 128, v * 8, 128, 8, 7) - 0.5) * 0.5 + (vn(u * 160, v * 160, 160, 160, 8) - 0.5) * 0.4 + (vn(u * 2, v * 2, 2, 2, 9) - 0.5) * 1.0, f *= 0.3;
+      else f = (vn(u * 200, v * 200, 200, 200, 7) - 0.5) * 0.55 + (vn(u * 256, v * 256, 256, 256, 8) - 0.5) * 0.35 + (vn(u * 2, v * 2, 2, 2, 9) - 0.5) * 0.5, f *= 0.16;
+      var kk = 1 + f * fd; r = cfg.b[0] * kk; g = cfg.b[1] * kk; b = cfg.b[2] * kk;
+    }
+    t[o] = r; t[o + 1] = g; t[o + 2] = b;
+  }
+  return t;
+}
 function blit(field, nw, nh, ix, iy, pw, ph){
   var W2 = nw + 2, P = new Float32Array(W2 * (nh + 2)), i, j, k;
   for (j = 1; j <= nw; j++) for (i = 1; i <= nh; i++) P[i * W2 + j] = field[(j - 1) * nh + (i - 1)];
@@ -1113,7 +1153,9 @@ function blit(field, nw, nh, ix, iy, pw, ph){
       var o = row + cx0[px], wx = cwx[px];
       var v = (P[o] * (1 - wx) + P[o + 1] * wx) * (1 - wy) + (P[o + W2] * (1 - wx) + P[o + W2 + 1] * wx) * wy;
       var t = (v - (0.5 - soft)) / (2 * soft), al = t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
-      data[p] = PIX[0]; data[p + 1] = PIX[1]; data[p + 2] = PIX[2]; data[p + 3] = (al * 255 + 0.5) | 0; p += 4;
+      if (TILE) { var to = ((((iy + py) | 0) & 255) * 256 + (((ix + px) | 0) & 255)) * 3; data[p] = TILE[to]; data[p + 1] = TILE[to + 1]; data[p + 2] = TILE[to + 2]; }
+      else { data[p] = PIX[0]; data[p + 1] = PIX[1]; data[p + 2] = PIX[2]; }
+      data[p + 3] = (al * 255 + 0.5) | 0; p += 4;
     }
   }
   tctx.putImageData(img, 0, 0);
@@ -1241,23 +1283,34 @@ function init3d(){
         'float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);',
         '  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x), mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x), f.y),',
         '             mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x), mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x), f.y), f.z); }',
-        'vec3 oakCol(vec3 mm){',
+        'vec3 texCol(vec3 mm, float w){',
         '  vec3 p = mm * 0.001;',
-        '  float warp = vn(p*vec3(7.0,2.0,7.0))*0.65 + vn(p*vec3(19.0,5.0,19.0))*0.25;',
-        '  vec2 q = vec2(p.x + 0.09*p.y + 0.37, p.z - 0.05*p.y + 0.21);',
-        '  float r = length(q)*27.0 + warp*5.0;',
-        '  float ring = fract(r);',
-        '  float late = pow(ring, 2.6) * (1.0 - 0.6*smoothstep(0.93, 1.0, ring));',
-        '  float fib = vn(p*vec3(520.0,9.0,520.0));',
-        '  float fib2 = vn(p*vec3(1500.0,24.0,1500.0));',
-        '  float pore = smoothstep(0.80, 0.93, vn(p*vec3(170.0,5.0,170.0))) * (0.4 + 0.6*late);',
-        '  float tone = vn(p*vec3(3.0,1.2,3.0));',
-        '  vec3 light = vec3(0.72,0.50,0.28), dark = vec3(0.40,0.24,0.11);',
-        '  vec3 c = mix(light, dark, clamp(late*0.85 + (fib-0.5)*0.28 + (fib2-0.5)*0.12 + (tone-0.5)*0.22, 0.0, 1.0));',
-        '  c *= 1.0 - 0.38*pore;',
-        '  return pow(c, vec3(2.2));',
+        '  float fd = 0.3 + 0.7*smoothstep(0.2, 0.8, vn(p*vec3(2.6,1.6,2.6) + 7.3));',
+        '  vec3 c;',
+        '  if (w < 1.5) {',
+        '    float warp = vn(p*vec3(7.0,2.0,7.0))*0.65 + vn(p*vec3(19.0,5.0,19.0))*0.25;',
+        '    vec2 q = vec2(p.x + 0.09*p.y + 0.37, p.z - 0.05*p.y + 0.21);',
+        '    float ring = fract(length(q)*27.0 + warp*5.0);',
+        '    float late = pow(ring, 2.2) * (1.0 - 0.75*smoothstep(0.85, 1.0, ring));',
+        '    float fib = vn(p*vec3(520.0,9.0,520.0)), fib2 = vn(p*vec3(1500.0,24.0,1500.0));',
+        '    float pore = smoothstep(0.80, 0.93, vn(p*vec3(170.0,5.0,170.0))) * (0.4 + 0.6*late);',
+        '    float tone = vn(p*vec3(3.0,1.2,3.0));',
+        '    float f = clamp(late*0.85 + (fib-0.5)*0.28 + (fib2-0.5)*0.12 + (tone-0.5)*0.22, 0.0, 1.0);',
+        '    f = mix(0.4, f, fd);',
+        '    c = mix(vec3(0.72,0.50,0.28), vec3(0.40,0.24,0.11), f) * (1.0 - 0.3*pore*fd);',
+        '  } else if (w < 2.5) {',
+        '    float f = (vn(p*vec3(26.0,300.0,300.0))-0.5)*0.55 + (vn(p*vec3(60.0,700.0,700.0))-0.5)*0.3 + (vn(p*vec3(3.0,2.0,3.0))-0.5)*0.9;',
+        '    c = vec3(0.77,0.79,0.82) * (1.0 + f*0.2*fd);',
+        '  } else if (w < 3.5) {',
+        '    float f = (vn(p*vec3(300.0,22.0,300.0))-0.5)*0.5 + (vn(p*vec3(420.0))-0.5)*0.4 + (vn(p*vec3(2.5,2.0,2.5))-0.5)*1.0;',
+        '    c = vec3(0.40,0.43,0.48) * (1.0 + f*0.3*fd);',
+        '  } else {',
+        '    float f = (vn(p*vec3(500.0))-0.5)*0.55 + (vn(p*vec3(1100.0))-0.5)*0.35 + (vn(p*vec3(3.0,2.0,3.0))-0.5)*0.5;',
+        '    c = vec3(0.70,0.68,0.62) * (1.0 + f*0.16*fd);',
+        '  }',
+        '  return pow(clamp(c, 0.0, 1.0), vec3(2.2));',
         '}'
-      ].join('\n')).replace('#include <color_fragment>', '#include <color_fragment>\nif (uWood > 0.5) diffuseColor.rgb = oakCol(vWp);');
+      ].join('\n')).replace('#include <color_fragment>', '#include <color_fragment>\nif (uWood > 0.5) diffuseColor.rgb = texCol(vWp, uWood);');
     };
     G.target = new THREE.Vector3(0, 0.3, 0);
     G.ok = true;
@@ -1372,8 +1425,9 @@ function refresh(){
 }
 function applyMat(){
   var m = MATS[state.mat] || REL;
-  if (G.ok && G.mat) { G.woodU.value = (state.mat === 'oak') ? 1 : 0; G.mat.color.setHex(m.col); G.mat.roughness = m.rough; G.mat.metalness = m.metal; G.dirty = true; }
+  if (G.ok && G.mat) { G.woodU.value = ({ oak:1, alu:2, steel:3, nylon:4 })[state.mat] || 0; G.mat.color.setHex(m.col); G.mat.roughness = m.rough; G.mat.metalness = m.metal; G.dirty = true; }
   PIX[0] = m.pix[0]; PIX[1] = m.pix[1]; PIX[2] = m.pix[2];
+  TILE = makeTile(state.mat);
   if (state.view !== '3d') drawDrawing();
 }
 function real(){
