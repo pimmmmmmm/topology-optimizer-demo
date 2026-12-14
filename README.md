@@ -1,6 +1,6 @@
 # Furniture topology optimizer
 
-A 3D topology optimization of furniture, running live in the browser. Pick a table, bench, stool, chair, lounge chair, pedestal table or wall shelf, choose a material and a load, set the sizes in millimetres, how much material it may use and the smallest feature. A voxel solver then removes material where it carries little load. Read the result as a three-view drawing or as a 3D model you can turn, and export it as an SVG drawing or an STL file in millimetres.
+A 3D topology optimization of furniture, running live in the browser. Pick a table, bench, chair, lounge chair, pedestal table or wall shelf, choose a material and a load, set the sizes in millimetres, how much material it may use and the smallest feature. A voxel solver then removes material where it carries little load. Read the result as a three-view drawing or as a 3D model you can turn, and export it as an SVG drawing or an STL file in millimetres.
 
 Live page: https://pimmmmmmm.github.io/furniture-topology-optimizer/ (after GitHub Pages is switched on, see below)
 
@@ -8,7 +8,7 @@ Live page: https://pimmmmmmm.github.io/furniture-topology-optimizer/ (after GitH
 
 A box the size of the piece, a load and supports. The solver minimizes compliance, the inverse of stiffness, for the material share of the free space you choose.
 
-- Table, bench, stool: solid top layer, uniform load on top, four corner feet
+- Table, bench: solid top layer, uniform load on top, four corner feet
 - Chair: seat and back are free design space (no flat plates by default, a skin slider adds them), dished and wrapped by the curve slider, a seat load and a push on the back, four feet. Starts at 25 percent material and Medium detail
 - Lounge chair: like the chair, lower and wider
 - Pedestal table: solid top on a single central foot

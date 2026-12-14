@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Furniture topology optimizer</title>
-<meta name="claude:search" content="A 3D topology optimization prototype for furniture by Pim Brueren. Pick a table, bench, stool, chair, lounge chair, pedestal table or wall shelf, choose oak, aluminium, steel or nylon, set sizes in millimetres and a load in kilograms, and watch a real 3D voxel optimization grow the structure. Shows weight and movement under load, a three-view drawing or a 3D model you can turn. Copy the drawing as SVG or download the model as STL.">
+<meta name="claude:search" content="A 3D topology optimization prototype for furniture by Pim Brueren. Pick a table, bench, chair, lounge chair, pedestal table or wall shelf, choose oak, aluminium, steel or nylon, set sizes in millimetres and a load in kilograms, and watch a real 3D voxel optimization grow the structure. Shows weight and movement under load, a three-view drawing or a 3D model you can turn. Copy the drawing as SVG or download the model as STL.">
 <style>
 :root{
   --neutral-alpha-weak:rgba(22,26,31,0.04); --neutral-alpha-medium:rgba(22,26,31,0.08); --neutral-alpha-strong:rgba(22,26,31,0.16);
@@ -155,7 +155,6 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       <div class="seg" id="segKind" role="radiogroup">
         <label><input type="radio" name="kind" value="table"><span>Table</span></label>
         <label><input type="radio" name="kind" value="bench"><span>Bench</span></label>
-        <label><input type="radio" name="kind" value="stool"><span>Stool</span></label>
         <label><input type="radio" name="kind" value="chair" checked><span>Chair</span></label>
         <label><input type="radio" name="kind" value="lounge"><span>Lounge</span></label>
         <label><input type="radio" name="kind" value="pedestal"><span>Pedestal</span></label>
@@ -987,18 +986,19 @@ var RED = 0xe11d2e;
 var PRESETS = {
   table:{ label:'table', deckLabel:'Top thickness', width:[900,2400,50,1500], depth:[400,1200,50,700], height:[400,1000,50,750], seat:[350,550,10,450], vol:[6,35,1,15], feat:[60,200,10,90], deck:[20,120,5,40], foot:[60,400,10,150], curve:[0,0,10,0] },
   bench:{ label:'bench', deckLabel:'Seat thickness', width:[600,1800,50,1200], depth:[250,500,10,380], height:[300,550,10,450], seat:[350,550,10,450], vol:[6,35,1,15], feat:[40,150,10,70], deck:[20,80,5,35], foot:[50,250,10,100], curve:[0,0,10,0] },
-  stool:{ label:'stool', deckLabel:'Seat thickness', width:[250,500,10,350], depth:[250,500,10,350], height:[300,700,10,450], seat:[350,550,10,450], vol:[6,35,1,15], feat:[35,100,5,55], deck:[15,60,5,30], foot:[30,120,5,60], curve:[0,0,10,0] },
   pedestal:{ label:'pedestal', deckLabel:'Top thickness', width:[400,1000,10,700], depth:[400,1000,10,700], height:[350,800,10,600], seat:[350,550,10,450], vol:[6,35,1,18], feat:[40,150,10,70], deck:[15,60,5,30], foot:[100,400,10,220], curve:[0,0,10,0] },
   lounge:{ label:'lounge chair', deckLabel:'Skin of seat and back', width:[500,800,10,650], depth:[550,900,10,720], height:[600,900,10,720], seat:[250,420,10,330], vol:[6,40,1,22], feat:[50,150,10,75], deck:[0,40,5,0], foot:[40,160,5,70], curve:[0,160,10,110] },
   chair:{ label:'chair', deckLabel:'Skin of seat and back', width:[350,600,10,450], depth:[350,600,10,450], height:[700,1100,10,900], seat:[350,550,10,450], vol:[6,40,1,25], feat:[40,120,10,60], deck:[0,40,5,0], foot:[30,120,5,50], curve:[0,140,10,90] },
   shelf:{ label:'wall shelf', deckLabel:'Shelf thickness', width:[400,1600,50,800], depth:[200,600,50,400], height:[150,600,25,300], seat:[350,550,10,450], vol:[8,40,1,20], feat:[25,100,5,40], deck:[15,60,5,25], foot:[30,120,5,60], curve:[0,0,10,0] }
 };
-var VISIBLE = { pedestal:['Width','Depth','Height','Vol','Feat','Deck','Foot'], lounge:['Width','Depth','Height','Seat','Curve','Vol','Feat','Deck','Foot'], bench:['Width','Depth','Height','Vol','Feat','Deck','Foot'], table:['Width','Depth','Height','Vol','Feat','Deck','Foot'], stool:['Width','Depth','Height','Vol','Feat','Deck','Foot'],
-                chair:['Width','Depth','Height','Seat','Curve','Vol','Feat','Deck','Foot'], shelf:['Width','Depth','Height','Vol','Feat','Deck'] };
+var VISIBLE = { pedestal:['Width','Depth','Height','Vol','Feat','Deck','Foot'], lounge:['Width','Depth','Height','Seat','Curve','Vol','Feat','Deck','Foot'], bench:['Width','Depth','Height','Vol','Feat','Deck','Foot'], table:['Width','Depth','Height','Vol','Feat','Deck','Foot'],                 chair:['Width','Depth','Height','Seat','Curve','Vol','Feat','Deck','Foot'], shelf:['Width','Depth','Height','Vol','Feat','Deck'] };
 var state = { load:120, mat:'oak', kind:'chair', width:450, depth:450, height:900, seat:450, curve:90, vol:25, feat:60, deck:0, foot:50, detail:3600, view:'draw' };
 var P_NAMES = ['Width','Depth','Height','Seat','Curve','Vol','Feat','Deck','Foot'];
 var LOADS = { table:150, bench:200, stool:120, chair:120, shelf:25, pedestal:60, lounge:140 };
-var MATS = { oak:{ E:11e9, rho:700 }, alu:{ E:70e9, rho:2700 }, steel:{ E:200e9, rho:7850 }, nylon:{ E:1.7e9, rho:1010 }, rel:null };
+var MATS = { oak:{ E:11e9, rho:700, col:0x7a4e2b, rough:0.7, metal:0, pix:[0x8a,0x5a,0x33] }, alu:{ E:70e9, rho:2700, col:0xc4cad2, rough:0.42, metal:0.45, pix:[0x8e,0x97,0xa3] },
+  steel:{ E:200e9, rho:7850, col:0x6b7480, rough:0.4, metal:0.55, pix:[0x4a,0x52,0x5d] }, nylon:{ E:1.7e9, rho:1010, col:0xcfcabb, rough:0.62, metal:0, pix:[0xb4,0xb0,0xa4] },
+  rel:null };
+var REL = { col:0x353b43, rough:0.5, metal:0.05, pix:[0x17,0x19,0x1d] };
 var run = { P:null, nx:0, ny:0, nz:0, cell:0, x:null, iter:0, c0:0, done:false, paused:false, runner:null, token:0, pending:0, sil:null, meshMm:null };
 var lay = { w:0, h:0, dpr:1, k:1, r:null };
 function fmt(n){ return n.toLocaleString('en-US'); }
@@ -1340,6 +1340,12 @@ function refresh(){
   if (state.view === '3d') { sched3d(); return; }
   if (!run.pending) run.pending = requestAnimationFrame(function(){ run.pending = 0; if (run.x) run.sil = sil3(); drawDrawing(); });
 }
+function applyMat(){
+  var m = MATS[state.mat] || REL;
+  if (G.ok && G.mat) { G.mat.color.setHex(m.col); G.mat.roughness = m.rough; G.mat.metalness = m.metal; G.dirty = true; }
+  PIX[0] = m.pix[0]; PIX[1] = m.pix[1]; PIX[2] = m.pix[2];
+  if (state.view !== '3d') drawDrawing();
+}
 function real(){
   var mt = MATS[state.mat], P = run.P;
   $('rLoad').textContent = state.load + ' kg';
@@ -1403,7 +1409,7 @@ function bindRange(id, key){
 }
 bindRange('iWidth', 'width'); bindRange('iDepth', 'depth'); bindRange('iHeight', 'height'); bindRange('iSeat', 'seat'); bindRange('iCurve', 'curve');
 bindRange('iVol', 'vol'); $('iLoad').addEventListener('input', function(){ state.load = +this.value; outputs(); real(); });
-document.querySelectorAll('input[name=mat]').forEach(function(r){ r.addEventListener('change', function(){ if (this.checked) { state.mat = this.value; real(); } }); });
+document.querySelectorAll('input[name=mat]').forEach(function(r){ r.addEventListener('change', function(){ if (this.checked) { state.mat = this.value; applyMat(); real(); } }); });
  bindRange('iFeat', 'feat'); bindRange('iDeck', 'deck'); bindRange('iFoot', 'foot');
 document.querySelectorAll('input[name=res]').forEach(function(r){
   r.addEventListener('change', function(){ state.detail = +this.value; schedule(); });
@@ -1460,7 +1466,7 @@ try {
 if (window.ResizeObserver) new ResizeObserver(function(){
   if (Math.abs(sheet.clientWidth - lay.w) > 1) { layout(); if (state.view === '3d') G.dirty = true; }
 }).observe(sheet);
-applyKind('chair'); init3d(); setView(state.view); restart();
+applyKind('chair'); init3d(); applyMat(); setView(state.view); restart();
 window.__topo = { state:state, run:run, G:G };
 })();
 </script>
