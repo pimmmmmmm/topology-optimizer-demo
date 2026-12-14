@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Furniture topology optimizer</title>
+<meta name="claude:search" content="A 3D topology optimization prototype for furniture by Pim Brueren. Pick a table, bench, stool, chair or wall shelf, set the sizes in millimetres and watch a real 3D voxel optimization grow the structure under load. Shown as a three-view drawing or a 3D model you can turn. Copy the drawing as SVG or download the model as STL in millimetres.">
+<style>
+:root{
+  --neutral-alpha-weak:rgba(22,26,31,0.04); --neutral-alpha-medium:rgba(22,26,31,0.08); --neutral-alpha-strong:rgba(22,26,31,0.16);
+  --ink:#17191d; --muted:rgba(23,25,29,0.66); --brand:rgba(44,88,143,0.78); --brand-strong:#2f5c93;
+  --surface:rgba(255,255,255,0.7); --surface-strong:rgba(255,255,255,0.88); --surface-border:rgba(22,26,31,0.08);
+  --page-bg-top:#f0f6ff; --page-bg-mid:#f4f8ff; --page-bg-bottom:#eff2f5;
+  --glow-a:rgba(220,238,255,0.82); --glow-b:rgba(100,175,255,0.22); --glow-core:rgba(200,228,255,0.96); --glow-c:rgba(130,200,255,0.22);
+  --glow-bottom:rgba(136,206,255,0.34); --glow-bottom2:rgba(222,243,255,0.7);
+  --btn-bg:#17191d; --btn-ink:#f0f6ff; --ok:#1f8a5b; --shadow:0 0.4rem 1.2rem rgba(22,26,31,0.08);
+  --font-body:"Avenir Next","Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;max-width:100%;overflow-x:clip}
+html{
+  background-color:var(--page-bg-top);
+  background-image:
+    linear-gradient(180deg,transparent 0%,transparent 90%,color-mix(in srgb,var(--glow-bottom2) 18%,transparent) 94%,color-mix(in srgb,var(--glow-bottom2) 42%,transparent) 97%,var(--glow-bottom) 100%),
+    radial-gradient(ellipse 88rem 28rem at 50% 104%,var(--glow-bottom) 0%,transparent 70%),
+    radial-gradient(ellipse 56rem 14rem at 50% 101%,var(--glow-bottom2) 0%,transparent 72%),
+    radial-gradient(circle at 50% -12%,var(--glow-core) 0%,transparent 24%),
+    radial-gradient(ellipse 58rem 60rem at 50% -2%,var(--glow-a) 0%,transparent 72%),
+    radial-gradient(ellipse 38rem 36rem at 50% 0%,var(--glow-c) 0%,transparent 74%),
+    radial-gradient(ellipse 76rem 80rem at 50% -14%,var(--glow-b) 0%,transparent 76%),
+    linear-gradient(180deg,var(--page-bg-top) 0%,var(--page-bg-mid) 42%,var(--page-bg-bottom) 100%);
+  background-attachment:fixed;
+}
+body{background:transparent;color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:optimizelegibility}
+h1,h2,p{margin:0}
+h1,h2{text-wrap:balance}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--brand);text-decoration:none}
+a:hover{color:var(--brand-strong)}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:999px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{max-width:880px;margin:0 auto;padding:76px 19px 28px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:18px}
+.hero h1{font-size:clamp(2.5rem,7vw,4.5rem);line-height:1.04;font-weight:700;letter-spacing:-0.025em}
+.hero .by{font-size:clamp(1.05rem,2.2vw,1.4rem);font-weight:400}
+.hero p.lead{color:var(--muted);max-width:56ch;font-size:14px;line-height:1.65}
+</style>
+<section class="hero">
+  <h1>Growing furniture by removing material</h1>
+  <p class="by">A 3D topology optimization prototype by Pim</p>
+  <p class="lead">Pick a table, bench, stool, chair or wall shelf, set its size and how much material it may use. A 3D solver then removes material where it carries little load, live, on this page. Read it as a three-view drawing, or switch to 3D and drag to turn it.</p>
+</section>
+
+<style>
+.work{max-width:1180px;margin:0 auto;padding:12px 19px 8px;display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;align-items:start}
+.glass{background:var(--surface);border:1px solid var(--surface-border);border-radius:22px;box-shadow:var(--shadow);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.sheet-card{padding:14px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.sheet{position:relative;border-radius:14px;border:1px solid var(--surface-border);overflow:hidden}
+.sheet canvas{position:absolute;left:0;top:0;display:block}
+.sheet canvas[hidden]{display:none}
+#gl{touch-action:pan-y;cursor:grab}
+#gl:active{cursor:grabbing}
+.viewbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 6px}
+.viewbar .seg{width:190px}
+.hint{font-size:12.8px;color:var(--muted)}
+.readout{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0 6px}
+.stat{display:flex;flex-direction:column;gap:2px;min-width:0}
+.stat span{font-size:12.8px;color:var(--muted)}
+.stat b{font-weight:700;font-size:26px;letter-spacing:-0.02em;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:8px;min-height:30px}
+.pill b{font-size:20px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.pill[data-s="run"] .dot{background:#ff9648;box-shadow:0 0 10px rgba(255,150,72,.7)}
+.pill[data-s="done"] .dot{background:var(--ok)}
+.pill[data-s="warn"] .dot{background:#e11d2e;box-shadow:0 0 10px rgba(225,29,46,.55)}
+.note.warn{color:#b3121f}
+.ctl[hidden]{display:none}
+.foot{max-width:1180px;margin:0 auto;padding:44px 19px 40px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;font-size:12.8px;color:var(--muted)}
+.foot a{font-size:1.05rem;font-weight:600;color:var(--ink)}
+.foot a:hover{color:var(--brand-strong)}
+#segKind{flex-wrap:wrap;border-radius:20px}
+#segKind label{flex:1 1 30%}
+.actions{display:flex;flex-wrap:wrap;gap:8px;padding:0 6px}
+.btn{height:34px;border:1px solid var(--surface-border);background:var(--neutral-alpha-weak);border-radius:999px;padding:0 17px;cursor:pointer;font-weight:500;font-size:12.8px;transition:background .16s ease}
+.btn:hover{background:var(--neutral-alpha-medium)}
+.btn.primary{background:var(--btn-bg);border-color:transparent;color:var(--btn-ink);font-weight:600}
+.btn.primary:hover{filter:brightness(.94);background:var(--btn-bg)}
+.btn:disabled{opacity:.45;cursor:default;filter:none}
+.btn[hidden]{display:none}
+.note{font-size:12.8px;color:var(--muted);min-height:1.4em;padding:0 6px 4px}
+.controls{padding:20px;display:flex;flex-direction:column;gap:20px}
+.group{display:flex;flex-direction:column;gap:8px;border:0;margin:0;padding:0;min-width:0}
+.group>legend,.group>label.lab{font-size:12.8px;font-weight:600;padding:0;display:flex;justify-content:space-between;gap:8px}
+.group output{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+.seg{display:flex;gap:2px;padding:3px;border-radius:999px;border:1px solid var(--surface-border);background:var(--neutral-alpha-weak)}
+.seg label{position:relative;flex:1;display:flex}
+.seg input{position:absolute;opacity:0;inset:0;cursor:pointer;margin:0}
+.seg label span{flex:1;display:flex;align-items:center;justify-content:center;height:28px;border-radius:999px;font-size:12.8px;color:var(--muted);transition:background .16s ease,color .16s ease}
+.seg label:has(input:checked) span{background:var(--neutral-alpha-medium);color:var(--ink)}
+.seg label:has(input:focus-visible) span{outline:2px solid var(--brand);outline-offset:1px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:18px;background:transparent;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:999px;background:var(--neutral-alpha-strong)}
+input[type=range]::-moz-range-track{height:4px;border-radius:999px;background:var(--neutral-alpha-strong)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:var(--btn-bg);border:0;box-shadow:0 1px 6px rgba(0,0,0,.3)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--btn-bg);border:0;box-shadow:0 1px 6px rgba(0,0,0,.3)}
+.check{display:flex;gap:10px;align-items:center;font-size:12.8px;cursor:pointer}
+.check input{accent-color:var(--btn-bg);width:16px;height:16px;margin:0}
+.check.off{opacity:.5}
+@media (max-width:860px){.work{grid-template-columns:minmax(0,1fr)}.readout{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:14px}}
+</style>
+<main class="work">
+  <section class="glass sheet-card" aria-label="Design sheet">
+    <div class="viewbar">
+      <div class="seg" id="segView" role="radiogroup" aria-label="View">
+        <label><input type="radio" name="view" value="draw" checked><span>Drawing</span></label>
+        <label><input type="radio" name="view" value="3d"><span>3D</span></label>
+      </div>
+      <span class="hint" id="hint">Dimensions in millimetres</span>
+    </div>
+    <div class="sheet" id="sheet">
+      <canvas id="cv" aria-label="Three-view drawing of the optimized piece: front, plan and side"></canvas>
+      <canvas id="gl" aria-label="Optimized piece in 3D. Drag to turn it." hidden></canvas>
+    </div>
+    <div class="readout">
+      <div class="stat"><span>Status</span><div class="pill" id="pill" data-s="run" role="status" aria-live="polite"><i class="dot"></i><b id="status">Starting</b></div></div>
+      <div class="stat"><span>Iteration</span><b id="rIter">0</b></div>
+      <div class="stat"><span>Material used</span><b id="rVol">0%</b></div>
+      <div class="stat"><span>Stiffer than the start</span><b id="rGain">x1.0</b></div>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="bPause" type="button">Pause</button>
+      <button class="btn" id="bRestart" type="button">Restart</button>
+      <button class="btn" id="bCopy" type="button">Copy SVG drawing (mm)</button>
+      <button class="btn" id="bSave" type="button" hidden>Download STL</button>
+    </div>
+    <p class="note" id="msg"></p>
+  </section>
+
+  <aside class="glass controls" aria-label="Controls">
+    <fieldset class="group">
+      <legend>Piece</legend>
+      <div class="seg" id="segKind" role="radiogroup">
+        <label><input type="radio" name="kind" value="table"><span>Table</span></label>
+        <label><input type="radio" name="kind" value="bench"><span>Bench</span></label>
+        <label><input type="radio" name="kind" value="stool"><span>Stool</span></label>
+        <label><input type="radio" name="kind" value="chair" checked><span>Chair</span></label>
+        <label><input type="radio" name="kind" value="shelf"><span>Wall shelf</span></label>
+      </div>
+    </fieldset>
+    <div class="group ctl" id="gWidth"><label class="lab" for="iWidth">Width <output id="oWidth"></output></label><input id="iWidth" type="range"></div>
+    <div class="group ctl" id="gDepth"><label class="lab" for="iDepth">Depth <output id="oDepth"></output></label><input id="iDepth" type="range"></div>
+    <div class="group ctl" id="gHeight"><label class="lab" for="iHeight">Height <output id="oHeight"></output></label><input id="iHeight" type="range"></div>
+    <div class="group ctl" id="gSeat" hidden><label class="lab" for="iSeat">Seat height <output id="oSeat"></output></label><input id="iSeat" type="range"></div>
+    <div class="group ctl" id="gCurve" hidden><label class="lab" for="iCurve">Curve of seat and back <output id="oCurve"></output></label><input id="iCurve" type="range"></div>
+    <div class="group ctl" id="gVol"><label class="lab" for="iVol">Material share of the free space <output id="oVol"></output></label><input id="iVol" type="range"></div>
+    <div class="group ctl" id="gFeat"><label class="lab" for="iFeat">Smallest feature, about <output id="oFeat"></output></label><input id="iFeat" type="range"></div>
+    <div class="group ctl" id="gDeck"><label class="lab" for="iDeck"><span id="lDeck">Top thickness</span> <output id="oDeck"></output></label><input id="iDeck" type="range"></div>
+    <div class="group ctl" id="gFoot"><label class="lab" for="iFoot">Foot size <output id="oFoot"></output></label><input id="iFoot" type="range"></div>
+    <fieldset class="group">
+      <legend>Detail</legend>
+      <div class="seg" id="segRes">
+        <label><input type="radio" name="res" value="1800"><span>Coarse</span></label>
+        <label><input type="radio" name="res" value="3600" checked><span>Medium</span></label>
+        <label><input type="radio" name="res" value="7000"><span>Fine</span></label>
+      </div>
+    </fieldset>
+  </aside>
+</main>
+
+<footer class="foot"><a href="https://pimbrueren.com" target="_blank" rel="noopener">pimbrueren.com</a><span>&copy; 2026 Pim Brueren</span></footer>
+
+<script id="three">
+/*__THREE__*/
+</script>
+<script id="core">
+/*__CORE__*/
+</script>
+<script id="core3d">
+/*__CORE3D__*/
+</script>
+
+<script>
+(function(){
+'use strict';
+var T2 = TopoCore, T3 = Topo3D;
+var $ = function(id){ return document.getElementById(id); };
+var sheet = $('sheet'), cv = $('cv'), ctx = cv.getContext('2d');
+var INK = '#17191d', SHEET = '#f8fbff', GRID = 'rgba(22,26,31,0.07)', FRAME = 'rgba(22,26,31,0.3)', ACCENT = '#e11d2e', MUTED = 'rgba(23,25,29,0.62)', PIX = [0x17, 0x19, 0x1d];
+var FONT = '"Avenir Next","Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif';
+var RED = 0xe11d2e;
+
+var PRESETS = {
+  table:{ label:'table', deckLabel:'Top thickness', width:[900,2400,50,1500], depth:[400,1200,50,700], height:[400,1000,50,750], seat:[350,550,10,450], vol:[6,35,1,15], feat:[60,200,10,90], deck:[20,120,5,40], foot:[60,400,10,150], curve:[0,0,10,0] },
+  bench:{ label:'bench', deckLabel:'Seat thickness', width:[600,1800,50,1200], depth:[250,500,10,380], height:[300,550,10,450], seat:[350,550,10,450], vol:[6,35,1,15], feat:[40,150,10,70], deck:[20,80,5,35], foot:[50,250,10,100], curve:[0,0,10,0] },
+  stool:{ label:'stool', deckLabel:'Seat thickness', width:[250,500,10,350], depth:[250,500,10,350], height:[300,700,10,450], seat:[350,550,10,450], vol:[6,35,1,15], feat:[35,100,5,55], deck:[15,60,5,30], foot:[30,120,5,60], curve:[0,0,10,0] },
+  chair:{ label:'chair', deckLabel:'Skin of seat and back', width:[350,600,10,450], depth:[350,600,10,450], height:[700,1100,10,900], seat:[350,550,10,450], vol:[6,40,1,25], feat:[40,120,10,60], deck:[0,40,5,0], foot:[30,120,5,50], curve:[0,140,10,90] },
+  shelf:{ label:'wall shelf', deckLabel:'Shelf thickness', width:[400,1600,50,800], depth:[200,600,50,400], height:[150,600,25,300], seat:[350,550,10,450], vol:[8,40,1,20], feat:[25,100,5,40], deck:[15,60,5,25], foot:[30,120,5,60], curve:[0,0,10,0] }
+};
+var VISIBLE = { bench:['Width','Depth','Height','Vol','Feat','Deck','Foot'], table:['Width','Depth','Height','Vol','Feat','Deck','Foot'], stool:['Width','Depth','Height','Vol','Feat','Deck','Foot'],
+                chair:['Width','Depth','Height','Seat','Curve','Vol','Feat','Deck','Foot'], shelf:['Width','Depth','Height','Vol','Feat','Deck'] };
+var state = { kind:'chair', width:450, depth:450, height:900, seat:450, curve:90, vol:25, feat:60, deck:0, foot:50, detail:3600, view:'draw' };
+var P_NAMES = ['Width','Depth','Height','Seat','Curve','Vol','Feat','Deck','Foot'];
+var run = { P:null, nx:0, ny:0, nz:0, cell:0, x:null, iter:0, c0:0, done:false, paused:false, runner:null, token:0, pending:0, sil:null, meshMm:null };
+var lay = { w:0, h:0, dpr:1, k:1, r:null };
+function fmt(n){ return n.toLocaleString('en-US'); }
+function outputs(){
+  $('oWidth').textContent = fmt(state.width) + ' mm';
+  $('oDepth').textContent = fmt(state.depth) + ' mm';
+  $('oHeight').textContent = fmt(state.height) + ' mm';
+  $('oSeat').textContent = fmt(state.seat) + ' mm';
+  $('oCurve').textContent = state.curve + ' mm';
+  $('oVol').textContent = state.vol + '%';
+  $('oFeat').textContent = state.feat + ' mm';
+  $('oDeck').textContent = state.deck + ' mm';
+  $('oFoot').textContent = state.foot + ' mm';
+}
+function applyKind(kind){
+  var pr = PRESETS[kind];
+  state.kind = kind;
+  var map = { Width:'width', Depth:'depth', Height:'height', Seat:'seat', Curve:'curve', Vol:'vol', Feat:'feat', Deck:'deck', Foot:'foot' };
+  P_NAMES.forEach(function(n){
+    var key = map[n], r = pr[key], el = $('i' + n);
+    el.min = r[0]; el.max = r[1]; el.step = r[2]; el.value = r[3]; state[key] = r[3];
+    $('g' + n).hidden = VISIBLE[kind].indexOf(n) < 0;
+  });
+  $('lDeck').textContent = pr.deckLabel;
+  var rb = document.querySelector('input[name=kind][value="' + kind + '"]'); if (rb) rb.checked = true;
+  state.detail = 3600;
+  var rr = document.querySelector('input[name=res][value="' + state.detail + '"]'); if (rr) rr.checked = true;
+  outputs();
+}
+/* the geometry the page is currently showing, in mm */
+function dimsMm(){
+  if (run.nx) return { W:run.nx * run.cell, H:run.ny * run.cell, D:run.nz * run.cell, foot:run.P.foot * run.cell, kind:run.P.kind, seat:(run.P.info.seatTop || 0) * run.cell, zs:(run.P.info.zfSeat || 0) * run.cell, zt:(run.P.info.zfTop || 0) * run.cell };
+  return { W:state.width, H:state.height, D:state.depth, foot:state.foot, kind:state.kind, seat:state.seat, zs:200, zt:150 };
+}
+
+/* ---------- runner: worker with a main-thread fallback ---------- */
+var GLUE = [
+ 'var solver=null,running=false,maxIter=100,token=0;',
+ 'function loop(){ if(!running||!solver) return; var st=solver.step(); var out=new Float32Array(solver.xPhys);',
+ ' postMessage({token:token,x:out,iter:st.iter,c:st.compliance,c0:st.c0,vol:st.volume,chg:st.change,beta:st.beta},[out.buffer]);',
+ ' if(st.iter>=maxIter||(st.beta>=16&&st.iter>=80&&st.change<0.02)){running=false;postMessage({token:token,done:true});return;}',
+ ' setTimeout(loop,0); }',
+ 'onmessage=function(ev){var m=ev.data;',
+ ' if(m.cmd==="start"){token=m.token;maxIter=m.maxIter;solver=Topo3D.createSolver(m.cfg);running=true;loop();}',
+ ' else if(m.cmd==="pause"){running=false;}',
+ ' else if(m.cmd==="resume"){if(solver&&!running){running=true;loop();}}',
+ '};'
+].join('\n');
+function makeRunner(onMsg){
+  try {
+    var src = $('core3d').textContent + '\n' + GLUE;
+    var url = URL.createObjectURL(new Blob([src], { type:'text/javascript' }));
+    var w = new Worker(url);
+    w.onmessage = function(ev){ onMsg(ev.data); };
+    w.onerror = function(){ w.terminate(); };
+    return { start:function(m){ w.postMessage(m); }, pause:function(){ w.postMessage({cmd:'pause'}); },
+             resume:function(){ w.postMessage({cmd:'resume'}); }, stop:function(){ w.terminate(); URL.revokeObjectURL(url); } };
+  } catch (err) {
+    var solver = null, running = false, maxIter = 100, token = 0, timer = 0;
+    var loop = function(){
+      if (!running || !solver) return;
+      var st = solver.step();
+      onMsg({ token:token, x:new Float32Array(solver.xPhys), iter:st.iter, c:st.compliance, c0:st.c0, vol:st.volume, chg:st.change, beta:st.beta });
+      if (st.iter >= maxIter || (st.beta >= 16 && st.iter >= 80 && st.change < 0.02)) { running = false; onMsg({ token:token, done:true }); return; }
+      timer = setTimeout(loop, 0);
+    };
+    return {
+      start:function(m){ token = m.token; maxIter = m.maxIter; solver = T3.createSolver(m.cfg); running = true; loop(); },
+      pause:function(){ running = false; },
+      resume:function(){ if (solver && !running) { running = true; loop(); } },
+      stop:function(){ running = false; clearTimeout(timer); }
+    };
+  }
+}
+
+/* ---------- drawing view: front, plan and side elevations ---------- */
+var ML = 78, MR = 26, MT = 40, MB = 64, GAPX = 64, GAPY = 78;
+function layout(){
+  var d = dimsMm(), w = sheet.clientWidth || 600;
+  if (state.view === '3d') {
+    var h3 = Math.round(Math.min(640, Math.max(340, w * 0.62)));
+    lay.w = w; lay.h = h3; sheet.style.height = h3 + 'px'; resize3d(w, h3); return;
+  }
+  var k = Math.max(0.05, (w - ML - MR - GAPX) / (d.W + d.D));
+  var fw = d.W * k, fh = d.H * k, dw = d.D * k;
+  var r = { fx:ML, fy:MT + dw + GAPY, fw:fw, fh:fh, px:ML, py:MT, pw:fw, ph:dw, sx:ML + fw + GAPX, sy:MT + dw + GAPY, sw:dw, sh:fh };
+  var h = Math.round(r.fy + fh + MB), dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  lay = { w:w, h:h, dpr:dpr, k:k, r:r };
+  sheet.style.height = h + 'px';
+  cv.style.width = w + 'px'; cv.style.height = h + 'px'; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  drawDrawing();
+}
+function gridStep(pxPerMm){
+  var steps = [50, 100, 250, 500, 1000];
+  for (var i = 0; i < steps.length; i++) if (steps[i] * pxPerMm >= 26) return steps[i];
+  return 1000;
+}
+function blit(field, nw, nh, ix, iy, pw, ph){
+  var W2 = nw + 2, P = new Float32Array(W2 * (nh + 2)), i, j, k;
+  for (j = 1; j <= nw; j++) for (i = 1; i <= nh; i++) P[i * W2 + j] = field[(j - 1) * nh + (i - 1)];
+  var cx0 = new Int32Array(pw), cwx = new Float32Array(pw), ry0 = new Int32Array(ph), rwy = new Float32Array(ph);
+  for (k = 0; k < pw; k++) { var gxp = (k + 0.5) / pw * nw + 0.5, f = Math.floor(gxp); cx0[k] = f; cwx[k] = gxp - f; }
+  for (k = 0; k < ph; k++) { var gyp = (k + 0.5) / ph * nh + 0.5, g = Math.floor(gyp); ry0[k] = g; rwy[k] = gyp - g; }
+  var soft = Math.max(0.03, 0.7 / (pw / nw));
+  var tmp = document.createElement('canvas'); tmp.width = pw; tmp.height = ph;
+  var tctx = tmp.getContext('2d'), img = tctx.createImageData(pw, ph), data = img.data, p = 0;
+  for (var py = 0; py < ph; py++) {
+    var row = ry0[py] * W2, wy = rwy[py];
+    for (var px = 0; px < pw; px++) {
+      var o = row + cx0[px], wx = cwx[px];
+      var v = (P[o] * (1 - wx) + P[o + 1] * wx) * (1 - wy) + (P[o + W2] * (1 - wx) + P[o + W2 + 1] * wx) * wy;
+      var t = (v - (0.5 - soft)) / (2 * soft), al = t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+      data[p] = PIX[0]; data[p + 1] = PIX[1]; data[p + 2] = PIX[2]; data[p + 3] = (al * 255 + 0.5) | 0; p += 4;
+    }
+  }
+  tctx.putImageData(img, 0, 0);
+  ctx.drawImage(tmp, ix, iy);
+}
+function arrow(c, x, y0, y1, s){
+  c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y1); c.stroke();
+  c.beginPath(); c.moveTo(x - s, y1 - s * 1.4); c.lineTo(x, y1); c.lineTo(x + s, y1 - s * 1.4); c.stroke();
+}
+function hatch(c, xa, xb, yb){
+  c.beginPath(); c.moveTo(xa, yb + 1); c.lineTo(xb, yb + 1); c.stroke();
+  for (var xx = xa; xx <= xb + 0.1; xx += 6) { c.beginPath(); c.moveTo(xx, yb + 1); c.lineTo(xx - 5, yb + 8); c.stroke(); }
+}
+function dimLabelH(c, x0, x1, y, text){
+  c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.moveTo(x0, y - 5); c.lineTo(x0, y + 5); c.moveTo(x1, y - 5); c.lineTo(x1, y + 5); c.stroke();
+  var tw = c.measureText(text).width + 12; c.fillStyle = SHEET; c.fillRect((x0 + x1) / 2 - tw / 2, y - 8, tw, 16);
+  c.fillStyle = MUTED; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, (x0 + x1) / 2, y);
+}
+function dimLabelV(c, x, y0, y1, text){
+  c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y1); c.moveTo(x - 5, y0); c.lineTo(x + 5, y0); c.moveTo(x - 5, y1); c.lineTo(x + 5, y1); c.stroke();
+  c.save(); c.translate(x, (y0 + y1) / 2); c.rotate(-Math.PI / 2);
+  var tw = c.measureText(text).width + 12; c.fillStyle = SHEET; c.fillRect(-tw / 2, -8, tw, 16);
+  c.fillStyle = MUTED; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 0, 0); c.restore();
+}
+function drawDrawing(){
+  if (state.view === '3d' || !lay.r) return;
+  var d = lay.dpr, r = lay.r, k = lay.k, dm = dimsMm();
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = SHEET; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  var views = [
+    { x:r.fx, y:r.fy, w:r.fw, h:r.fh, mw:dm.W, mh:dm.H, label:'Front' },
+    { x:r.px, y:r.py, w:r.pw, h:r.ph, mw:dm.W, mh:dm.D, label:(dm.kind === 'chair' ? 'Plan, seen from below the seat' : dm.kind === 'shelf' ? 'Plan, seen from below the shelf' : (dm.kind === 'stool' || dm.kind === 'bench') ? 'Plan, seen from below the seat' : 'Plan, seen from below') },
+    { x:r.sx, y:r.sy, w:r.sw, h:r.sh, mw:dm.D, mh:dm.H, label:'Side' }
+  ];
+  var st = gridStep(k);
+  ctx.font = '500 11px ' + FONT;
+  views.forEach(function(v){
+    ctx.strokeStyle = GRID; ctx.lineWidth = 1; ctx.beginPath();
+    for (var mm = st; mm < v.mw; mm += st) { var gx = Math.round(v.x + mm * k) + 0.5; ctx.moveTo(gx, v.y); ctx.lineTo(gx, v.y + v.h); }
+    for (var my = st; my < v.mh; my += st) { var gy = Math.round(v.y + my * k) + 0.5; ctx.moveTo(v.x, gy); ctx.lineTo(v.x + v.w, gy); }
+    ctx.stroke();
+    ctx.strokeStyle = FRAME; ctx.strokeRect(Math.round(v.x) + 0.5, Math.round(v.y) + 0.5, Math.round(v.w), Math.round(v.h));
+    
+  });
+  if (run.sil) {
+    // painted at device resolution
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    blit(run.sil.front, run.nx, run.ny, Math.round(views[0].x * d), Math.round(views[0].y * d), Math.round(views[0].w * d), Math.round(views[0].h * d));
+    blit(run.sil.plan, run.nx, run.nz, Math.round(views[1].x * d), Math.round(views[1].y * d), Math.round(views[1].w * d), Math.round(views[1].h * d));
+    blit(run.sil.side, run.nz, run.ny, Math.round(views[2].x * d), Math.round(views[2].y * d), Math.round(views[2].w * d), Math.round(views[2].h * d));
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+  }
+  ctx.fillStyle = MUTED; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  views.forEach(function(v){ ctx.fillText(v.label, v.x + v.w / 2, v.y + v.h - 9); });
+  // loads, red
+  ctx.lineWidth = 1.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = ACCENT; ctx.fillStyle = ACCENT;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  var kd = dm.kind;
+  if (kd === 'chair') {
+    var sy = r.sy + r.sh - dm.seat * k, bx = r.sx + dm.zs * k, nA = Math.max(3, Math.floor((r.sx + r.sw - bx) / 30)), j;
+    for (j = 0; j < nA; j++) arrow(ctx, bx + (j + 0.5) * (r.sx + r.sw - bx) / nA, sy - 26, sy - 3, 4);
+    var by0 = sy - 8, by1 = r.sy + 14, nB = Math.max(3, Math.min(6, Math.floor((by0 - by1) / 30)));
+    for (j = 0; j < nB; j++) {
+      var yy = by1 + (j + 0.5) * (by0 - by1) / nB, tt = (sy - yy) / Math.max(1, r.sy + r.sh - r.sy - dm.seat * k), fx = r.sx + (dm.zs + (dm.zt - dm.zs) * Math.min(1, tt)) * k + 3;
+      ctx.beginPath(); ctx.moveTo(fx + 30, yy); ctx.lineTo(fx, yy); ctx.stroke(); ctx.beginPath(); ctx.moveTo(fx + 5.6, yy - 4); ctx.lineTo(fx, yy); ctx.lineTo(fx + 5.6, yy + 4); ctx.stroke();
+    }
+    ctx.fillText('seat load and push on the back', r.fx, r.fy - 12);
+  } else {
+    var n = Math.max(6, Math.floor(r.fw / 34));
+    for (var i = 0; i < n; i++) arrow(ctx, r.fx + (i + 0.5) * r.fw / n, r.fy - 26, r.fy - 3, 4);
+    ctx.fillText(kd === 'table' ? 'load along the top' : (kd === 'stool' || kd === 'bench') ? 'load on the seat' : 'load on the shelf', r.fx, r.fy - 31);
+  }
+  // supports
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
+  var fp = dm.foot * k;
+  if (kd === 'shelf') {
+    ctx.beginPath(); ctx.moveTo(r.sx - 1, r.sy); ctx.lineTo(r.sx - 1, r.sy + r.sh); ctx.stroke();
+    for (var yy2 = r.sy; yy2 <= r.sy + r.sh + 0.1; yy2 += 6) { ctx.beginPath(); ctx.moveTo(r.sx - 1, yy2); ctx.lineTo(r.sx - 8, yy2 + 5); ctx.stroke(); }
+    ctx.fillStyle = MUTED; ctx.textAlign = 'center'; ctx.fillText('wall', r.sx - 18, r.sy - 6); ctx.textAlign = 'left';
+  } else {
+    hatch(ctx, r.fx, r.fx + fp, r.fy + r.fh); hatch(ctx, r.fx + r.fw - fp, r.fx + r.fw, r.fy + r.fh);
+    hatch(ctx, r.sx, r.sx + fp, r.sy + r.sh); hatch(ctx, r.sx + r.sw - fp, r.sx + r.sw, r.sy + r.sh);
+  }
+  // dimensions
+  ctx.strokeStyle = MUTED; ctx.lineWidth = 1;
+  dimLabelH(ctx, r.fx, r.fx + r.fw, r.fy + r.fh + 40, fmt(Math.round(dm.W)) + ' mm');
+  dimLabelH(ctx, r.sx, r.sx + r.sw, r.sy + r.sh + 40, fmt(Math.round(dm.D)) + ' mm');
+  dimLabelV(ctx, r.fx - 36, r.fy, r.fy + r.fh, fmt(Math.round(dm.H)) + ' mm');
+  dimLabelV(ctx, r.px - 36, r.py, r.py + r.ph, fmt(Math.round(dm.D)) + ' mm');
+}
+
+/* ---------- 3D view ---------- */
+var G = { ok:false, dirty:true, az:0.55, az0:0.55, pol:1.08, rad:3, rad0:0, auto:true, buildT:0, mesh:null };
+function init3d(){
+  if (!window.THREE) return;
+  try {
+    if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
+    var c = $('gl');
+    var R = new THREE.WebGLRenderer({ canvas:c, antialias:true, alpha:true });
+    R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    R.outputEncoding = THREE.sRGBEncoding;
+    R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+    var scene = new THREE.Scene();
+    var cam = new THREE.PerspectiveCamera(32, 1.6, 0.05, 40);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xbcd0e8, 0.95));
+    var sun = new THREE.DirectionalLight(0xffffff, 1.1);
+    sun.position.set(1.8, 3.4, 2.4); sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.004;
+    scene.add(sun); scene.add(sun.target);
+    var fill = new THREE.DirectionalLight(0xdbe8ff, 0.35); fill.position.set(-2.2, 1.4, -1.6); scene.add(fill);
+    var ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity:0.16 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.002; ground.receiveShadow = true; scene.add(ground);
+    var arrows = new THREE.Group(); scene.add(arrows);
+    G.R = R; G.scene = scene; G.cam = cam; G.sun = sun; G.arrows = arrows;
+    G.mat = new THREE.MeshStandardMaterial({ color:0x353b43, roughness:0.5, metalness:0.05 });
+    G.target = new THREE.Vector3(0, 0.3, 0);
+    G.ok = true;
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) G.auto = false;
+    var drag = null;
+    c.addEventListener('pointerdown', function(e){ drag = { x:e.clientX, y:e.clientY }; G.auto = false; try { c.setPointerCapture(e.pointerId); } catch (err) {} });
+    c.addEventListener('pointermove', function(e){
+      if (!drag) return;
+      G.az -= (e.clientX - drag.x) * 0.008;
+      G.pol = Math.min(1.5, Math.max(0.2, G.pol - (e.clientY - drag.y) * 0.006));
+      drag = { x:e.clientX, y:e.clientY }; G.dirty = true;
+    });
+    var end = function(){ drag = null; };
+    c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+    c.addEventListener('wheel', function(e){
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      G.rad = Math.min(G.rad0 * 2.4, Math.max(G.rad0 * 0.45, G.rad * Math.exp(e.deltaY * 0.0025))); G.dirty = true;
+    }, { passive:false });
+    c.tabIndex = 0;
+    c.addEventListener('keydown', function(e){
+      var kk = e.key, used = true;
+      if (kk === 'ArrowLeft') G.az += 0.1; else if (kk === 'ArrowRight') G.az -= 0.1;
+      else if (kk === 'ArrowUp') G.pol = Math.max(0.2, G.pol - 0.06); else if (kk === 'ArrowDown') G.pol = Math.min(1.5, G.pol + 0.06);
+      else used = false;
+      if (used) { e.preventDefault(); G.auto = false; G.dirty = true; }
+    });
+    requestAnimationFrame(frame);
+  } catch (err) { G.ok = false; }
+}
+function frame(now){
+  requestAnimationFrame(frame);
+  if (!G.ok || state.view !== '3d') return;
+  if (G.auto) { G.az = G.az0 + 0.45 * Math.sin(now / 5200); G.dirty = true; }
+  if (!G.dirty) return;
+  G.dirty = false;
+  var sp = Math.sin(G.pol);
+  G.cam.position.set(G.target.x + G.rad * sp * Math.sin(G.az), G.target.y + G.rad * Math.cos(G.pol), G.target.z + G.rad * sp * Math.cos(G.az));
+  G.cam.lookAt(G.target);
+  G.R.render(G.scene, G.cam);
+}
+function resize3d(w, h){
+  if (!G.ok) return;
+  G.R.setSize(w, h, false);
+  var c = $('gl'); c.style.width = w + 'px'; c.style.height = h + 'px';
+  G.cam.aspect = w / h; G.cam.updateProjectionMatrix(); G.dirty = true;
+}
+function sync3d(){
+  if (!G.ok) return;
+  var dm = dimsMm(), Wm = dm.W / 1000, Hm = dm.H / 1000, Dm = dm.D / 1000;
+  G.target.set(0, Hm * 0.42, 0); G.sun.target.position.copy(G.target);
+  var keep = G.rad0 ? G.rad / G.rad0 : 1;
+  G.rad0 = Math.max(Wm, Hm, Dm) * 1.7 + 0.35; G.rad = G.rad0 * keep;
+  var e = Math.max(Wm, Dm) * 0.85 + 0.4, sc = G.sun.shadow.camera;
+  sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 0.1; sc.far = 14; sc.updateProjectionMatrix();
+  while (G.arrows.children.length) { var o = G.arrows.children.pop(); if (o.dispose) o.dispose(); }
+  var kd = dm.kind, V3 = THREE.Vector3, add = function(dir, x, y, z){ G.arrows.add(new THREE.ArrowHelper(dir, new V3(x, y, z), 0.15, RED, 0.05, 0.034)); };
+  var cellN = Math.max(0.09, Math.min(0.16, Wm / 6));
+  if (kd === 'chair') {
+    var sm = dm.seat / 1000, zs = dm.zs / 1000, zt = dm.zt / 1000, nxa = Math.max(3, Math.round(Wm / 0.15)), nza = Math.max(3, Math.round((Dm - zs) / 0.15)), i, k;
+    for (i = 0; i < nxa; i++) for (k = 0; k < nza; k++) add(new V3(0, -1, 0), (i + 0.5) / nxa * Wm - Wm / 2, sm + 0.17, -Dm / 2 + zs + (k + 0.5) / nza * (Dm - zs));
+    var nya = Math.max(3, Math.round((Hm - sm) / 0.15));
+    for (i = 0; i < nxa; i++) for (k = 0; k < nya; k++) { var tt = (k + 0.5) / nya, zz = zs + (zt - zs) * tt; add(new V3(0, 0, -1), (i + 0.5) / nxa * Wm - Wm / 2, sm + 0.04 + tt * (Hm - sm - 0.06), -Dm / 2 + zz + 0.17); }
+  } else {
+    var nx = Math.max(kd === 'stool' ? 3 : 6, Math.round(Wm / cellN)), nz = Math.max(2, Math.round(Dm / (cellN * 2)));
+    if (kd === 'stool' || kd === 'bench') nz = Math.max(3, Math.round(Dm / (kd === 'bench' ? cellN * 1.4 : cellN)));
+    for (var i2 = 0; i2 < nx; i2++) for (var k2 = 0; k2 < nz; k2++)
+      add(new V3(0, -1, 0), (i2 + 0.5) / nx * Wm - Wm / 2, Hm + 0.17, (k2 + 0.5) / nz * Dm - Dm / 2);
+  }
+  if (G.wall) { G.scene.remove(G.wall); G.wall.geometry.dispose(); G.wall = null; }
+  if (kd === 'shelf') {
+    var wallMat = new THREE.MeshStandardMaterial({ color:0xe7edf5, roughness:0.95, metalness:0 });
+    G.wall = new THREE.Mesh(new THREE.BoxGeometry(Wm + 0.5, Hm + 0.35, 0.03), wallMat);
+    G.wall.position.set(0, (Hm + 0.35) / 2, -Dm / 2 - 0.015); G.wall.receiveShadow = true; G.scene.add(G.wall);
+  }
+  G.dirty = true;
+}
+function buildMesh3d(){
+  if (!G.ok || !run.x) return;
+  var m = T3.buildMesh(run.x, run.nx, run.ny, run.nz, run.P.symX, run.P.symZ, run.cell, 2, 2);
+  run.meshMm = m;
+  var geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
+  geo.setIndex(new THREE.BufferAttribute(m.idx, 1));
+  geo.computeVertexNormals();
+  if (G.mesh) { G.scene.remove(G.mesh); G.mesh.geometry.dispose(); }
+  G.mesh = new THREE.Mesh(geo, G.mat);
+  G.mesh.scale.setScalar(0.001); G.mesh.castShadow = true; G.mesh.receiveShadow = true;
+  G.scene.add(G.mesh); G.dirty = true;
+}
+function sched3d(){
+  if (!G.ok || G.buildT) return;
+  G.buildT = setTimeout(function(){ G.buildT = 0; buildMesh3d(); }, 250);
+}
+function setView(v){
+  var is3 = v === '3d' && G.ok;
+  state.view = is3 ? '3d' : 'draw';
+  $('gl').hidden = !is3; cv.hidden = is3;
+  sheet.style.background = is3 ? 'linear-gradient(180deg,#f8fbff 0%,#e6eef9 100%)' : SHEET;
+  $('hint').textContent = is3 ? 'Drag to turn, arrow keys work too' : (G.ok ? 'Dimensions in millimetres' : '3D needs WebGL, which this browser does not offer');
+  var rb = document.querySelector('input[name=view][value="' + state.view + '"]'); if (rb) rb.checked = true;
+  layout();
+  if (is3) { sync3d(); buildMesh3d(); G.dirty = true; } else drawDrawing();
+}
+
+/* ---------- running the optimizer ---------- */
+function setStatus(kind, text){ $('pill').dataset.s = kind; $('status').textContent = text; }
+function sil3(){ var P = run.P; return T3.silhouettes(run.x, run.nx, run.ny, run.nz, P.symX, P.symZ, P.info.planBelow); }
+function refresh(){
+  if (state.view === '3d') { sched3d(); return; }
+  if (!run.pending) run.pending = requestAnimationFrame(function(){ run.pending = 0; if (run.x) run.sil = sil3(); drawDrawing(); });
+}
+function verdict(){
+  var P = run.P, x = run.x, gain = run.iter && run.lastC ? run.c0 / run.lastC : 0, ok = x ? T3.connected(x, P.cfg) : false, g = 0, i;
+  if (x) for (i = 0; i < x.length; i++) if (x[i] > 0.2 && x[i] < 0.8) g++;
+  var gray = x ? g / Math.max(1, P.info.nfree) : 0, msg = null;
+  if (!ok) msg = 'No solid path runs from the supports to the load. Give it more material, a larger foot or a smaller feature size.';
+  else if (gain < 3) msg = 'This barely beats the starting design. Try more material in the free space.';
+  else if (gray > 0.2) msg = 'The result is blurry. The smallest feature is large for this size, so lower it or raise the detail.';
+  if (msg) { setStatus('warn', 'Check settings'); $('msg').textContent = msg; $('msg').className = 'note warn'; }
+  else setStatus('done', 'Settled');
+  run.ok = !msg;
+}
+function onMsg(m){
+  if (m.token !== run.token) return;
+  if (m.done) {
+    run.done = true; $('bPause').textContent = 'Pause'; $('bPause').disabled = true;
+    verdict();
+    run.sil = run.x ? sil3() : null;
+    if (state.view === '3d') { clearTimeout(G.buildT); G.buildT = 0; buildMesh3d(); } else drawDrawing();
+    return;
+  }
+  run.x = m.x; run.iter = m.iter; run.lastC = m.c;
+  if (m.iter === 1) run.c0 = m.c;
+  $('rIter').textContent = m.iter;
+  $('rVol').textContent = (m.vol * 100).toFixed(1) + '%';
+  $('rGain').textContent = 'x' + (run.c0 / m.c).toFixed(1);
+  refresh();
+}
+function restart(){
+  if (run.runner) run.runner.stop();
+  var P = T3.buildProblem(state.kind, { width:state.width, depth:state.depth, height:state.height, seat:state.seat, curve:state.curve, deck:state.deck, foot:state.foot, leg:state.vol, feat:state.feat, detail:state.detail });
+  run.token++; run.P = P; run.nx = P.nx; run.ny = P.ny; run.nz = P.nz; run.cell = P.cell;
+  run.x = null; run.sil = null; run.meshMm = null; run.iter = 0; run.c0 = 0; run.lastC = 0; run.done = false; run.paused = false; run.ok = true;
+  $('bPause').textContent = 'Pause'; $('bPause').disabled = false;
+  $('rIter').textContent = '0'; $('rVol').textContent = '0%'; $('rGain').textContent = 'x1.0';
+  setStatus('run', 'Running');
+  var mx = P.symX ? P.nx / 2 : P.nx, mz = P.symZ ? P.nz / 2 : P.nz;
+  $('msg').className = 'note';
+  $('msg').textContent = 'Cell ' + (Math.round(P.cell * 10) / 10) + ' mm, ' + mx + ' x ' + P.ny + ' x ' + mz + ' elements solved (' + fmt(mx * P.ny * mz) + ', ' + fmt(P.info.nfree) + ' free), filter radius ' + (Math.round(P.cfg.rmin * 10) / 10) + ' cells.';
+  layout(); sync3d();
+  if (G.ok && G.mesh) { G.scene.remove(G.mesh); G.mesh.geometry.dispose(); G.mesh = null; G.dirty = true; }
+  run.runner = makeRunner(onMsg);
+  run.runner.start({ cmd:'start', token:run.token, maxIter:100, cfg:P.cfg });
+}
+var timer = 0;
+function schedule(){ clearTimeout(timer); timer = setTimeout(restart, 350); }
+
+/* ---------- controls ---------- */
+function bindRange(id, key){
+  $(id).addEventListener('input', function(){ state[key] = +this.value; outputs(); schedule(); });
+}
+bindRange('iWidth', 'width'); bindRange('iDepth', 'depth'); bindRange('iHeight', 'height'); bindRange('iSeat', 'seat'); bindRange('iCurve', 'curve');
+bindRange('iVol', 'vol'); bindRange('iFeat', 'feat'); bindRange('iDeck', 'deck'); bindRange('iFoot', 'foot');
+document.querySelectorAll('input[name=res]').forEach(function(r){
+  r.addEventListener('change', function(){ state.detail = +this.value; schedule(); });
+});
+document.querySelectorAll('input[name=kind]').forEach(function(r){
+  r.addEventListener('change', function(){ if (this.checked) { applyKind(this.value); schedule(); } });
+});
+document.querySelectorAll('input[name=view]').forEach(function(r){
+  r.addEventListener('change', function(){ if (this.checked) setView(this.value); });
+});
+$('bPause').addEventListener('click', function(){
+  if (run.done) return;
+  if (run.paused) { run.paused = false; run.runner.resume(); this.textContent = 'Pause'; setStatus('run', 'Running'); }
+  else { run.paused = true; run.runner.pause(); this.textContent = 'Resume'; setStatus('', 'Paused'); }
+});
+$('bRestart').addEventListener('click', restart);
+
+/* ---------- export ---------- */
+function flash(t){ $('msg').textContent = t; }
+function buildSvg(){
+  if (!run.x) return null;
+  var dm = dimsMm(), c = run.cell, gap = 120, W = dm.W, D = dm.D, H = dm.H, sil = sil3();
+  var f = function(v){ return (Math.round(v * c * 100) / 100).toString(); };
+  function path(field, nw, nh, tx, ty){
+    var loops = T2.contours(field, nw, nh, 0.5, 2);
+    var d = loops.map(function(pts){ return 'M' + pts.map(function(p){ return f(p[0]) + ' ' + f(p[1]); }).join('L') + 'Z'; }).join(' ');
+    return '<g transform="translate(' + Math.round(tx) + ' ' + Math.round(ty) + ')"><path d="' + d + '" fill="none" stroke="#000" stroke-width="0.3" fill-rule="evenodd"/></g>';
+  }
+  var tw = W + gap + D, th = D + gap + H;
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.round(tw) + 'mm" height="' + Math.round(th) + 'mm" viewBox="0 0 ' + Math.round(tw) + ' ' + Math.round(th) + '">\n' +
+    '<!-- ' + run.P.kind + ' topology, 3D SIMP, three views in millimetres: plan seen from below top left, front below it, side right. Relative stiffness only. -->\n' +
+    path(sil.plan, run.nx, run.nz, 0, 0) + '\n' + path(sil.front, run.nx, run.ny, 0, D + gap) + '\n' + path(sil.side, run.nz, run.ny, W + gap, D + gap) + '\n</svg>\n';
+}
+$('bCopy').addEventListener('click', function(){
+  var svg = buildSvg(); if (!svg) { flash('Nothing to copy yet.'); return; }
+  try {
+    navigator.clipboard.writeText(svg).then(function(){ flash('SVG copied. Paste it into a text file and save it as .svg.'); },
+      function(){ flash('The browser blocked copying.'); });
+  } catch (err) { flash('The browser blocked copying.'); }
+});
+$('bSave').addEventListener('click', function(){
+  if (!run.x || !window.__dl) { flash('Nothing to save yet.'); return; }
+  var m = T3.buildMesh(run.x, run.nx, run.ny, run.nz, run.P.symX, run.P.symZ, run.cell, 2, 2);
+  window.__dl.save({ filename:run.P.kind + '-topology-3d-' + Math.round(run.nx * run.cell) + 'mm.stl', data:T3.toStl(m, run.P.kind + ' topology, mm') })
+    .then(function(){ flash('STL saved, in millimetres.'); }, function(e){ flash(e && e.code === 'declined' ? 'Download cancelled.' : 'Download is not available here.'); });
+});
+try {
+  if (window.claude && window.claude.use) window.claude.use('downloads').then(function(d){
+    if (d) { window.__dl = d; $('bSave').hidden = false; }
+  }, function(){});
+} catch (err) {}
+
+/* ---------- start ---------- */
+if (window.ResizeObserver) new ResizeObserver(function(){
+  if (Math.abs(sheet.clientWidth - lay.w) > 1) { layout(); if (state.view === '3d') G.dirty = true; }
+}).observe(sheet);
+applyKind('chair'); init3d(); setView(state.view); restart();
+window.__topo = { state:state, run:run, G:G };
+})();
+</script>
+</body>
+</html>
