@@ -69,8 +69,8 @@ a:hover{color:var(--brand-strong)}
 .viewbar .seg{width:190px}
 .hint{font-size:12.8px;color:var(--muted)}
 .readout{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0 6px}
-.readout.three{grid-template-columns:repeat(3,minmax(0,1fr))}
-.readout.three .stat b{font-size:22px}
+.readout.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.readout.two .stat b{font-size:22px}
 .stat{display:flex;flex-direction:column;gap:2px;min-width:0}
 .stat span{font-size:12.8px;color:var(--muted)}
 .stat b{font-weight:700;font-size:26px;letter-spacing:-0.02em;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -135,8 +135,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       <div class="stat"><span>Material used</span><b id="rVol">0%</b></div>
       <div class="stat"><span>Stiffer than the start</span><b id="rGain">x1.0</b></div>
     </div>
-    <div class="readout three">
-      <div class="stat"><span>Weight</span><b id="rWeight">-</b></div>
+    <div class="readout two">
       <div class="stat"><span>Largest movement under load</span><b id="rSag">-</b></div>
       <div class="stat"><span>Load</span><b id="rLoad">-</b></div>
     </div>
@@ -1433,11 +1432,10 @@ function applyMat(){
 function real(){
   var mt = MATS[state.mat], P = run.P;
   $('rLoad').textContent = state.load + ' kg';
-  if (!mt || !run.um || !P) { $('rWeight').textContent = '-'; $('rSag').textContent = state.mat === 'rel' ? 'n/a' : '-'; return; }
+  if (!mt || !run.um || !P) { $('rSag').textContent = state.mat === 'rel' ? 'n/a' : '-'; return; }
   var h = run.cell / 1000, F = state.load * 9.81;
   var kg = run.tv * (P.symX ? 2 : 1) * (P.symZ ? 2 : 1) * h * h * h * mt.rho;
   var mm = F * run.um / (mt.E * h) * 1000;
-  $('rWeight').textContent = (kg < 10 ? kg.toFixed(1) : Math.round(kg)) + ' kg';
   $('rSag').textContent = mm < 0.1 ? (mm * 1000 < 10 ? (mm * 1000).toFixed(1) : Math.round(mm * 1000)) + ' \u00b5m' : mm < 10 ? mm.toFixed(2) + ' mm' : Math.round(mm) + ' mm';
 }
 function verdict(){
