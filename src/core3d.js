@@ -46,10 +46,11 @@ var Topo3D = (function () {
      s: width (x), depth (z), height (y), seat (chair seat height), deck (top or seat thickness), foot, leg (share of free space, percent),
         feat (mm), detail (target number of elements in the solved model). y is up. */
   var KINDS = {
-    table: { symX: true, symZ: true }, bench: { symX: true, symZ: true }, stool: { symX: true, symZ: true },
+    table: { symX: true, symZ: true }, bench: { symX: true, symZ: true }, pedestal: { symX: true, symZ: true }, lounge: { symX: true, symZ: false }, stool: { symX: true, symZ: true },
     chair: { symX: true, symZ: false }, shelf: { symX: true, symZ: false }
   };
-  function buildProblem(kind, s) {
+  function buildProblem(kind, s, mult) {
+    mult = mult || 1;
     var K = KINDS[kind], symX = K.symX, symZ = K.symZ;
     var modelVol = s.width * s.height * s.depth / ((symX ? 2 : 1) * (symZ ? 2 : 1)), h0 = Math.cbrt(modelVol / s.detail);
     var nx0 = Math.max(8, even(s.width / h0)), nx = nx0, h = s.width / nx0, ny, nz, best = 1e9, cx;
@@ -58,13 +59,15 @@ var Topo3D = (function () {
       var sc = Math.abs(nzc * hh - s.depth) / s.depth + Math.abs(nyc * hh - s.height) / s.height + 0.15 * Math.abs(cx / nx0 - 1);
       if (sc < best) { best = sc; nx = cx; h = hh; nz = nzc; ny = nyc; }
     }
+    if (mult > 1) { nx *= mult; ny *= mult; nz *= mult; h /= mult; }
     var deck = Math.min(Math.max(1, Math.round(s.deck / h)), Math.max(1, Math.floor(ny / 4)));
     var foot = Math.min(Math.max(1, Math.round(s.foot / h)), Math.max(1, Math.min(nx >> 1, symZ ? nz >> 1 : nz) - 2));
     var solid = [], voids = [], supports = [], loads = [], info = {};
     function feet(f) { return [[0, f, 0, 0, 0, f], [nx - f, nx, 0, 0, 0, f], [0, f, 0, 0, nz - f, nz], [nx - f, nx, 0, 0, nz - f, nz]]; }
-    if (kind === 'table' || kind === 'stool' || kind === 'bench') {
+    if (kind === 'table' || kind === 'stool' || kind === 'bench' || kind === 'pedestal') {
       solid.push([0, nx, ny - deck, ny, 0, nz]);
-      supports = feet(foot);
+      if (kind === 'pedestal') { var pf = Math.max(1, Math.min(Math.round(foot / 2), (nx >> 1) - 2, (nz >> 1) - 2)); supports = [[(nx >> 1) - pf, (nx >> 1) + pf, 0, 0, (nz >> 1) - pf, (nz >> 1) + pf]]; }
+      else supports = feet(foot);
       loads.push({ box: [0, nx, ny, ny, 0, nz], f: [0, -1, 0] });
       info = { planBelow: ny - deck, loadY: ny };
     } else if (kind === 'shelf') {
@@ -102,7 +105,7 @@ var Topo3D = (function () {
       info = { planBelow: seatTop - skin - dishC, loadY: seatTop, seatTop: seatTop, zfSeat: zfSeat, zfTop: skin + T, skin: skin };
     }
     var cfg = { nx: nx, ny: ny, nz: nz, symX: symX, symZ: symZ, solid: solid, voids: voids, supports: supports, loads: loads,
-      share: s.leg / 100, rmin: Math.min(4.5, Math.max(2, s.feat / h)) };
+      cscale: 1 / mult, share: s.leg / 100, rmin: Math.min(4.5, Math.max(2, s.feat / h)) };
     var mxq = symX ? nx >> 1 : nx, mzq = symZ ? nz >> 1 : nz, nfr = 0, ii, jj, kk, bb, fixedKind;
     for (kk = 0; kk < mzq; kk++) for (jj = 0; jj < ny; jj++) for (ii = 0; ii < mxq; ii++) {
       fixedKind = false;
@@ -114,7 +117,7 @@ var Topo3D = (function () {
     return { kind: kind, cfg: cfg, cell: h, nx: nx, ny: ny, nz: nz, symX: symX, symZ: symZ, deck: deck, foot: foot, info: info };
   }
 
-  function createSolver(cfg) {
+  function createSolver(cfg, init) {
     var nx = cfg.nx, ny = cfg.ny, nz = cfg.nz, symX = !!cfg.symX, symZ = !!cfg.symZ, mx = symX ? nx >> 1 : nx, mz = symZ ? nz >> 1 : nz, ne = mx * ny * mz;
     var share = cfg.share, rmin = cfg.rmin;
     var nnx = mx + 1, nny = ny + 1, nnz = mz + 1, nn = nnx * nny * nnz, ndof = 3 * nn;
@@ -172,7 +175,8 @@ var Topo3D = (function () {
     var dcx = new Float64Array(ne), dvx = new Float64Array(ne), xnew = new Float64Array(ne);
     var u = new Float64Array(ndof), r = new Float64Array(ndof), z = new Float64Array(ndof), p = new Float64Array(ndof), Ap = new Float64Array(ndof), invd = new Float64Array(ndof);
     for (e = 0; e < ne; e++) x[e] = kind[e] === 1 ? 1 : kind[e] === 2 ? 0 : share;
-    var beta = 1, eta = 0.5, iter = 0, c0 = 0;
+    var beta = 1, eta = 0.5, iter = 0, c0 = 0, cscale = cfg.cscale || 1;
+    if (init) { for (e = 0; e < ne; e++) if (!kind[e]) x[e] = init.x[e]; iter = init.iter; c0 = init.c0; }
 
     function filt(src, dst) {
       for (var e1 = 0; e1 < ne; e1++) { var s = 0; for (var m1 = rowPtr[e1]; m1 < rowPtr[e1 + 1]; m1++) s += val[m1] * src[col[m1]]; dst[e1] = s; }
@@ -233,7 +237,7 @@ var Topo3D = (function () {
       var move = beta >= 16 ? 0.05 : beta >= 8 ? 0.1 : 0.2, e1, a1, b1;
       filt(x, xt); project(xt, xPhys, dproj);
       for (e1 = 0; e1 < ne; e1++) Ee[e1] = EMIN + Math.pow(xPhys[e1], PENAL) * (1 - EMIN);
-      var cgIt = solve(iter <= 3 ? 1e-4 : 1e-3, 400);
+      var cgIt = solve(iter <= 3 ? 1e-4 : (cfg.cgTol || 5e-3), cfg.cgMax || 150);
       var comp = 0, ue = new Float64Array(24);
       for (e1 = 0; e1 < ne; e1++) {
         for (a1 = 0; a1 < 24; a1++) ue[a1] = u[edof[e1 * 24 + a1]];
@@ -242,6 +246,7 @@ var Topo3D = (function () {
         ce[e1] = s; comp += Ee[e1] * s;
         tmp[e1] = -PENAL * Math.pow(xPhys[e1], PENAL - 1) * (1 - EMIN) * s * dproj[e1];
       }
+      comp *= cscale;
       if (iter === 1) c0 = comp;
       filtT(tmp, dcx);
       for (e1 = 0; e1 < ne; e1++) tmp[e1] = dproj[e1];
@@ -265,9 +270,21 @@ var Topo3D = (function () {
       var change = 0;
       for (e1 = 0; e1 < ne; e1++) { var df = Math.abs(xnew[e1] - x[e1]); if (df > change) change = df; x[e1] = xnew[e1]; }
       var vol = 0; for (e1 = 0; e1 < ne; e1++) if (!kind[e1]) vol += xPhys[e1];
-      return { iter: iter, change: change, compliance: comp, c0: c0, volume: vol / nfree, cg: cgIt, beta: beta };
+      var totalVol = 0; for (e1 = 0; e1 < ne; e1++) totalVol += xPhys[e1];
+      var umax = 0; for (var q = 0; q < ndof; q += 3) { var um = u[q] * u[q] + u[q + 1] * u[q + 1] + u[q + 2] * u[q + 2]; if (um > umax) umax = um; }
+      return { iter: iter, change: change, compliance: comp, c0: c0, volume: vol / nfree, cg: cgIt, beta: beta, umax: Math.sqrt(umax), totalVol: totalVol };
     }
-    return { step: step, xPhys: xPhys, mx: mx, ny: ny, mz: mz, ne: ne, nfree: nfree, kind: kind, ndof: ndof };
+    return { step: step, x: x, xPhys: xPhys, mx: mx, ny: ny, mz: mz, ne: ne, nfree: nfree, kind: kind, ndof: ndof };
+  }
+
+
+  /* stop rule shared by the page and the tests: sharp projection reached and compliance has stopped moving */
+  function shouldStop(hist, st) {
+    hist.push(st.compliance);
+    if (st.iter >= 100) return true;
+    if (st.beta < 16 || st.iter < 64 || hist.length < 6) return false;
+    var c5 = hist[hist.length - 6];
+    return Math.abs(c5 - st.compliance) / st.compliance < 0.004;
   }
 
   /* does a solid path run from the feet (or wall) to the loaded surface? 6-connected, density above one half */
@@ -432,6 +449,6 @@ var Topo3D = (function () {
     return buf;
   }
 
-  return { createSolver: createSolver, buildProblem: buildProblem, connected: connected, buildMesh: buildMesh, silhouettes: silhouettes, toStl: toStl, hexKE: hexKE };
+  return { createSolver: createSolver, shouldStop: shouldStop, buildProblem: buildProblem, connected: connected, buildMesh: buildMesh, silhouettes: silhouettes, toStl: toStl, hexKE: hexKE };
 })();
 if (typeof module !== 'undefined') module.exports = Topo3D;

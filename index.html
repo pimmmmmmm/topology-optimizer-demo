@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Furniture topology optimizer</title>
-<meta name="claude:search" content="A 3D topology optimization prototype for furniture by Pim Brueren. Pick a table, bench, stool, chair or wall shelf, set the sizes in millimetres and watch a real 3D voxel optimization grow the structure under load. Shown as a three-view drawing or a 3D model you can turn. Copy the drawing as SVG or download the model as STL in millimetres.">
+<meta name="claude:search" content="A 3D topology optimization prototype for furniture by Pim Brueren. Pick a table, bench, stool, chair, lounge chair, pedestal table or wall shelf, choose oak, aluminium, steel or nylon, set sizes in millimetres and a load in kilograms, and watch a real 3D voxel optimization grow the structure. Shows weight and movement under load, a three-view drawing or a 3D model you can turn. Copy the drawing as SVG or download the model as STL.">
 <style>
 :root{
   --neutral-alpha-weak:rgba(22,26,31,0.04); --neutral-alpha-medium:rgba(22,26,31,0.08); --neutral-alpha-strong:rgba(22,26,31,0.16);
@@ -53,7 +53,7 @@ a:hover{color:var(--brand-strong)}
 <section class="hero">
   <h1>Growing furniture by removing material</h1>
   <p class="by">A 3D topology optimization prototype by Pim</p>
-  <p class="lead">Pick a table, bench, stool, chair or wall shelf, set its size and how much material it may use. A 3D solver then removes material where it carries little load, live, on this page. Read it as a three-view drawing, or switch to 3D and drag to turn it.</p>
+  <p class="lead">Pick a piece, set its size, material and load, and how much material it may use. A 3D solver then removes material where it carries little load, live, on this page. It also estimates the weight and how far it moves under the load. Read it as a three-view drawing, or switch to 3D and drag to turn it.</p>
 </section>
 
 <style>
@@ -69,6 +69,8 @@ a:hover{color:var(--brand-strong)}
 .viewbar .seg{width:190px}
 .hint{font-size:12.8px;color:var(--muted)}
 .readout{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0 6px}
+.readout.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.readout.three .stat b{font-size:22px}
 .stat{display:flex;flex-direction:column;gap:2px;min-width:0}
 .stat span{font-size:12.8px;color:var(--muted)}
 .stat b{font-weight:700;font-size:26px;letter-spacing:-0.02em;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -83,7 +85,8 @@ a:hover{color:var(--brand-strong)}
 .foot{max-width:1180px;margin:0 auto;padding:44px 19px 40px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;font-size:12.8px;color:var(--muted)}
 .foot a{font-size:1.05rem;font-weight:600;color:var(--ink)}
 .foot a:hover{color:var(--brand-strong)}
-#segKind{flex-wrap:wrap;border-radius:20px}
+#segKind,#segMat{flex-wrap:wrap;border-radius:20px}
+#segMat label{flex:1 1 30%}
 #segKind label{flex:1 1 30%}
 .actions{display:flex;flex-wrap:wrap;gap:8px;padding:0 6px}
 .btn{height:34px;border:1px solid var(--surface-border);background:var(--neutral-alpha-weak);border-radius:999px;padding:0 17px;cursor:pointer;font-weight:500;font-size:12.8px;transition:background .16s ease}
@@ -132,6 +135,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       <div class="stat"><span>Material used</span><b id="rVol">0%</b></div>
       <div class="stat"><span>Stiffer than the start</span><b id="rGain">x1.0</b></div>
     </div>
+    <div class="readout three">
+      <div class="stat"><span>Weight</span><b id="rWeight">-</b></div>
+      <div class="stat"><span>Largest movement under load</span><b id="rSag">-</b></div>
+      <div class="stat"><span>Load</span><b id="rLoad">-</b></div>
+    </div>
     <div class="actions">
       <button class="btn primary" id="bPause" type="button">Pause</button>
       <button class="btn" id="bRestart" type="button">Restart</button>
@@ -149,6 +157,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         <label><input type="radio" name="kind" value="bench"><span>Bench</span></label>
         <label><input type="radio" name="kind" value="stool"><span>Stool</span></label>
         <label><input type="radio" name="kind" value="chair" checked><span>Chair</span></label>
+        <label><input type="radio" name="kind" value="lounge"><span>Lounge</span></label>
+        <label><input type="radio" name="kind" value="pedestal"><span>Pedestal</span></label>
         <label><input type="radio" name="kind" value="shelf"><span>Wall shelf</span></label>
       </div>
     </fieldset>
@@ -161,6 +171,17 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     <div class="group ctl" id="gFeat"><label class="lab" for="iFeat">Smallest feature, about <output id="oFeat"></output></label><input id="iFeat" type="range"></div>
     <div class="group ctl" id="gDeck"><label class="lab" for="iDeck"><span id="lDeck">Top thickness</span> <output id="oDeck"></output></label><input id="iDeck" type="range"></div>
     <div class="group ctl" id="gFoot"><label class="lab" for="iFoot">Foot size <output id="oFoot"></output></label><input id="iFoot" type="range"></div>
+    <fieldset class="group">
+      <legend>Material</legend>
+      <div class="seg" id="segMat" role="radiogroup">
+        <label><input type="radio" name="mat" value="oak" checked><span>Oak</span></label>
+        <label><input type="radio" name="mat" value="alu"><span>Aluminium</span></label>
+        <label><input type="radio" name="mat" value="steel"><span>Steel</span></label>
+        <label><input type="radio" name="mat" value="nylon"><span>Nylon</span></label>
+        <label><input type="radio" name="mat" value="rel"><span>Relative</span></label>
+      </div>
+    </fieldset>
+    <div class="group ctl" id="gLoad"><label class="lab" for="iLoad">Load, a person or objects <output id="oLoad"></output></label><input id="iLoad" type="range" min="10" max="400" step="10" value="120"></div>
     <fieldset class="group">
       <legend>Detail</legend>
       <div class="seg" id="segRes">
@@ -544,10 +565,11 @@ var Topo3D = (function () {
      s: width (x), depth (z), height (y), seat (chair seat height), deck (top or seat thickness), foot, leg (share of free space, percent),
         feat (mm), detail (target number of elements in the solved model). y is up. */
   var KINDS = {
-    table: { symX: true, symZ: true }, bench: { symX: true, symZ: true }, stool: { symX: true, symZ: true },
+    table: { symX: true, symZ: true }, bench: { symX: true, symZ: true }, pedestal: { symX: true, symZ: true }, lounge: { symX: true, symZ: false }, stool: { symX: true, symZ: true },
     chair: { symX: true, symZ: false }, shelf: { symX: true, symZ: false }
   };
-  function buildProblem(kind, s) {
+  function buildProblem(kind, s, mult) {
+    mult = mult || 1;
     var K = KINDS[kind], symX = K.symX, symZ = K.symZ;
     var modelVol = s.width * s.height * s.depth / ((symX ? 2 : 1) * (symZ ? 2 : 1)), h0 = Math.cbrt(modelVol / s.detail);
     var nx0 = Math.max(8, even(s.width / h0)), nx = nx0, h = s.width / nx0, ny, nz, best = 1e9, cx;
@@ -556,13 +578,15 @@ var Topo3D = (function () {
       var sc = Math.abs(nzc * hh - s.depth) / s.depth + Math.abs(nyc * hh - s.height) / s.height + 0.15 * Math.abs(cx / nx0 - 1);
       if (sc < best) { best = sc; nx = cx; h = hh; nz = nzc; ny = nyc; }
     }
+    if (mult > 1) { nx *= mult; ny *= mult; nz *= mult; h /= mult; }
     var deck = Math.min(Math.max(1, Math.round(s.deck / h)), Math.max(1, Math.floor(ny / 4)));
     var foot = Math.min(Math.max(1, Math.round(s.foot / h)), Math.max(1, Math.min(nx >> 1, symZ ? nz >> 1 : nz) - 2));
     var solid = [], voids = [], supports = [], loads = [], info = {};
     function feet(f) { return [[0, f, 0, 0, 0, f], [nx - f, nx, 0, 0, 0, f], [0, f, 0, 0, nz - f, nz], [nx - f, nx, 0, 0, nz - f, nz]]; }
-    if (kind === 'table' || kind === 'stool' || kind === 'bench') {
+    if (kind === 'table' || kind === 'stool' || kind === 'bench' || kind === 'pedestal') {
       solid.push([0, nx, ny - deck, ny, 0, nz]);
-      supports = feet(foot);
+      if (kind === 'pedestal') { var pf = Math.max(1, Math.min(Math.round(foot / 2), (nx >> 1) - 2, (nz >> 1) - 2)); supports = [[(nx >> 1) - pf, (nx >> 1) + pf, 0, 0, (nz >> 1) - pf, (nz >> 1) + pf]]; }
+      else supports = feet(foot);
       loads.push({ box: [0, nx, ny, ny, 0, nz], f: [0, -1, 0] });
       info = { planBelow: ny - deck, loadY: ny };
     } else if (kind === 'shelf') {
@@ -600,7 +624,7 @@ var Topo3D = (function () {
       info = { planBelow: seatTop - skin - dishC, loadY: seatTop, seatTop: seatTop, zfSeat: zfSeat, zfTop: skin + T, skin: skin };
     }
     var cfg = { nx: nx, ny: ny, nz: nz, symX: symX, symZ: symZ, solid: solid, voids: voids, supports: supports, loads: loads,
-      share: s.leg / 100, rmin: Math.min(4.5, Math.max(2, s.feat / h)) };
+      cscale: 1 / mult, share: s.leg / 100, rmin: Math.min(4.5, Math.max(2, s.feat / h)) };
     var mxq = symX ? nx >> 1 : nx, mzq = symZ ? nz >> 1 : nz, nfr = 0, ii, jj, kk, bb, fixedKind;
     for (kk = 0; kk < mzq; kk++) for (jj = 0; jj < ny; jj++) for (ii = 0; ii < mxq; ii++) {
       fixedKind = false;
@@ -612,7 +636,7 @@ var Topo3D = (function () {
     return { kind: kind, cfg: cfg, cell: h, nx: nx, ny: ny, nz: nz, symX: symX, symZ: symZ, deck: deck, foot: foot, info: info };
   }
 
-  function createSolver(cfg) {
+  function createSolver(cfg, init) {
     var nx = cfg.nx, ny = cfg.ny, nz = cfg.nz, symX = !!cfg.symX, symZ = !!cfg.symZ, mx = symX ? nx >> 1 : nx, mz = symZ ? nz >> 1 : nz, ne = mx * ny * mz;
     var share = cfg.share, rmin = cfg.rmin;
     var nnx = mx + 1, nny = ny + 1, nnz = mz + 1, nn = nnx * nny * nnz, ndof = 3 * nn;
@@ -670,7 +694,8 @@ var Topo3D = (function () {
     var dcx = new Float64Array(ne), dvx = new Float64Array(ne), xnew = new Float64Array(ne);
     var u = new Float64Array(ndof), r = new Float64Array(ndof), z = new Float64Array(ndof), p = new Float64Array(ndof), Ap = new Float64Array(ndof), invd = new Float64Array(ndof);
     for (e = 0; e < ne; e++) x[e] = kind[e] === 1 ? 1 : kind[e] === 2 ? 0 : share;
-    var beta = 1, eta = 0.5, iter = 0, c0 = 0;
+    var beta = 1, eta = 0.5, iter = 0, c0 = 0, cscale = cfg.cscale || 1;
+    if (init) { for (e = 0; e < ne; e++) if (!kind[e]) x[e] = init.x[e]; iter = init.iter; c0 = init.c0; }
 
     function filt(src, dst) {
       for (var e1 = 0; e1 < ne; e1++) { var s = 0; for (var m1 = rowPtr[e1]; m1 < rowPtr[e1 + 1]; m1++) s += val[m1] * src[col[m1]]; dst[e1] = s; }
@@ -731,7 +756,7 @@ var Topo3D = (function () {
       var move = beta >= 16 ? 0.05 : beta >= 8 ? 0.1 : 0.2, e1, a1, b1;
       filt(x, xt); project(xt, xPhys, dproj);
       for (e1 = 0; e1 < ne; e1++) Ee[e1] = EMIN + Math.pow(xPhys[e1], PENAL) * (1 - EMIN);
-      var cgIt = solve(iter <= 3 ? 1e-4 : 1e-3, 400);
+      var cgIt = solve(iter <= 3 ? 1e-4 : (cfg.cgTol || 5e-3), cfg.cgMax || 150);
       var comp = 0, ue = new Float64Array(24);
       for (e1 = 0; e1 < ne; e1++) {
         for (a1 = 0; a1 < 24; a1++) ue[a1] = u[edof[e1 * 24 + a1]];
@@ -740,6 +765,7 @@ var Topo3D = (function () {
         ce[e1] = s; comp += Ee[e1] * s;
         tmp[e1] = -PENAL * Math.pow(xPhys[e1], PENAL - 1) * (1 - EMIN) * s * dproj[e1];
       }
+      comp *= cscale;
       if (iter === 1) c0 = comp;
       filtT(tmp, dcx);
       for (e1 = 0; e1 < ne; e1++) tmp[e1] = dproj[e1];
@@ -763,9 +789,21 @@ var Topo3D = (function () {
       var change = 0;
       for (e1 = 0; e1 < ne; e1++) { var df = Math.abs(xnew[e1] - x[e1]); if (df > change) change = df; x[e1] = xnew[e1]; }
       var vol = 0; for (e1 = 0; e1 < ne; e1++) if (!kind[e1]) vol += xPhys[e1];
-      return { iter: iter, change: change, compliance: comp, c0: c0, volume: vol / nfree, cg: cgIt, beta: beta };
+      var totalVol = 0; for (e1 = 0; e1 < ne; e1++) totalVol += xPhys[e1];
+      var umax = 0; for (var q = 0; q < ndof; q += 3) { var um = u[q] * u[q] + u[q + 1] * u[q + 1] + u[q + 2] * u[q + 2]; if (um > umax) umax = um; }
+      return { iter: iter, change: change, compliance: comp, c0: c0, volume: vol / nfree, cg: cgIt, beta: beta, umax: Math.sqrt(umax), totalVol: totalVol };
     }
-    return { step: step, xPhys: xPhys, mx: mx, ny: ny, mz: mz, ne: ne, nfree: nfree, kind: kind, ndof: ndof };
+    return { step: step, x: x, xPhys: xPhys, mx: mx, ny: ny, mz: mz, ne: ne, nfree: nfree, kind: kind, ndof: ndof };
+  }
+
+
+  /* stop rule shared by the page and the tests: sharp projection reached and compliance has stopped moving */
+  function shouldStop(hist, st) {
+    hist.push(st.compliance);
+    if (st.iter >= 100) return true;
+    if (st.beta < 16 || st.iter < 64 || hist.length < 6) return false;
+    var c5 = hist[hist.length - 6];
+    return Math.abs(c5 - st.compliance) / st.compliance < 0.004;
   }
 
   /* does a solid path run from the feet (or wall) to the loaded surface? 6-connected, density above one half */
@@ -930,7 +968,7 @@ var Topo3D = (function () {
     return buf;
   }
 
-  return { createSolver: createSolver, buildProblem: buildProblem, connected: connected, buildMesh: buildMesh, silhouettes: silhouettes, toStl: toStl, hexKE: hexKE };
+  return { createSolver: createSolver, shouldStop: shouldStop, buildProblem: buildProblem, connected: connected, buildMesh: buildMesh, silhouettes: silhouettes, toStl: toStl, hexKE: hexKE };
 })();
 if (typeof module !== 'undefined') module.exports = Topo3D;
 
@@ -950,13 +988,17 @@ var PRESETS = {
   table:{ label:'table', deckLabel:'Top thickness', width:[900,2400,50,1500], depth:[400,1200,50,700], height:[400,1000,50,750], seat:[350,550,10,450], vol:[6,35,1,15], feat:[60,200,10,90], deck:[20,120,5,40], foot:[60,400,10,150], curve:[0,0,10,0] },
   bench:{ label:'bench', deckLabel:'Seat thickness', width:[600,1800,50,1200], depth:[250,500,10,380], height:[300,550,10,450], seat:[350,550,10,450], vol:[6,35,1,15], feat:[40,150,10,70], deck:[20,80,5,35], foot:[50,250,10,100], curve:[0,0,10,0] },
   stool:{ label:'stool', deckLabel:'Seat thickness', width:[250,500,10,350], depth:[250,500,10,350], height:[300,700,10,450], seat:[350,550,10,450], vol:[6,35,1,15], feat:[35,100,5,55], deck:[15,60,5,30], foot:[30,120,5,60], curve:[0,0,10,0] },
+  pedestal:{ label:'pedestal', deckLabel:'Top thickness', width:[400,1000,10,700], depth:[400,1000,10,700], height:[350,800,10,600], seat:[350,550,10,450], vol:[6,35,1,18], feat:[40,150,10,70], deck:[15,60,5,30], foot:[100,400,10,220], curve:[0,0,10,0] },
+  lounge:{ label:'lounge chair', deckLabel:'Skin of seat and back', width:[500,800,10,650], depth:[550,900,10,720], height:[600,900,10,720], seat:[250,420,10,330], vol:[6,40,1,22], feat:[50,150,10,75], deck:[0,40,5,0], foot:[40,160,5,70], curve:[0,160,10,110] },
   chair:{ label:'chair', deckLabel:'Skin of seat and back', width:[350,600,10,450], depth:[350,600,10,450], height:[700,1100,10,900], seat:[350,550,10,450], vol:[6,40,1,25], feat:[40,120,10,60], deck:[0,40,5,0], foot:[30,120,5,50], curve:[0,140,10,90] },
   shelf:{ label:'wall shelf', deckLabel:'Shelf thickness', width:[400,1600,50,800], depth:[200,600,50,400], height:[150,600,25,300], seat:[350,550,10,450], vol:[8,40,1,20], feat:[25,100,5,40], deck:[15,60,5,25], foot:[30,120,5,60], curve:[0,0,10,0] }
 };
-var VISIBLE = { bench:['Width','Depth','Height','Vol','Feat','Deck','Foot'], table:['Width','Depth','Height','Vol','Feat','Deck','Foot'], stool:['Width','Depth','Height','Vol','Feat','Deck','Foot'],
+var VISIBLE = { pedestal:['Width','Depth','Height','Vol','Feat','Deck','Foot'], lounge:['Width','Depth','Height','Seat','Curve','Vol','Feat','Deck','Foot'], bench:['Width','Depth','Height','Vol','Feat','Deck','Foot'], table:['Width','Depth','Height','Vol','Feat','Deck','Foot'], stool:['Width','Depth','Height','Vol','Feat','Deck','Foot'],
                 chair:['Width','Depth','Height','Seat','Curve','Vol','Feat','Deck','Foot'], shelf:['Width','Depth','Height','Vol','Feat','Deck'] };
-var state = { kind:'chair', width:450, depth:450, height:900, seat:450, curve:90, vol:25, feat:60, deck:0, foot:50, detail:3600, view:'draw' };
+var state = { load:120, mat:'oak', kind:'chair', width:450, depth:450, height:900, seat:450, curve:90, vol:25, feat:60, deck:0, foot:50, detail:3600, view:'draw' };
 var P_NAMES = ['Width','Depth','Height','Seat','Curve','Vol','Feat','Deck','Foot'];
+var LOADS = { table:150, bench:200, stool:120, chair:120, shelf:25, pedestal:60, lounge:140 };
+var MATS = { oak:{ E:11e9, rho:700 }, alu:{ E:70e9, rho:2700 }, steel:{ E:200e9, rho:7850 }, nylon:{ E:1.7e9, rho:1010 }, rel:null };
 var run = { P:null, nx:0, ny:0, nz:0, cell:0, x:null, iter:0, c0:0, done:false, paused:false, runner:null, token:0, pending:0, sil:null, meshMm:null };
 var lay = { w:0, h:0, dpr:1, k:1, r:null };
 function fmt(n){ return n.toLocaleString('en-US'); }
@@ -970,6 +1012,7 @@ function outputs(){
   $('oFeat').textContent = state.feat + ' mm';
   $('oDeck').textContent = state.deck + ' mm';
   $('oFoot').textContent = state.foot + ' mm';
+  $('oLoad').textContent = state.load + ' kg';
 }
 function applyKind(kind){
   var pr = PRESETS[kind];
@@ -983,6 +1026,7 @@ function applyKind(kind){
   $('lDeck').textContent = pr.deckLabel;
   var rb = document.querySelector('input[name=kind][value="' + kind + '"]'); if (rb) rb.checked = true;
   state.detail = 3600;
+  state.load = LOADS[kind]; $('iLoad').value = state.load;
   var rr = document.querySelector('input[name=res][value="' + state.detail + '"]'); if (rr) rr.checked = true;
   outputs();
 }
@@ -994,13 +1038,13 @@ function dimsMm(){
 
 /* ---------- runner: worker with a main-thread fallback ---------- */
 var GLUE = [
- 'var solver=null,running=false,maxIter=100,token=0;',
+ 'var solver=null,running=false,maxIter=100,token=0,hist=[];',
  'function loop(){ if(!running||!solver) return; var st=solver.step(); var out=new Float32Array(solver.xPhys);',
- ' postMessage({token:token,x:out,iter:st.iter,c:st.compliance,c0:st.c0,vol:st.volume,chg:st.change,beta:st.beta},[out.buffer]);',
- ' if(st.iter>=maxIter||(st.beta>=16&&st.iter>=80&&st.change<0.02)){running=false;postMessage({token:token,done:true});return;}',
+ ' postMessage({token:token,x:out,iter:st.iter,c:st.compliance,c0:st.c0,vol:st.volume,chg:st.change,beta:st.beta,um:st.umax,tv:st.totalVol},[out.buffer]);',
+ ' if(Topo3D.shouldStop(hist,st)){running=false;postMessage({token:token,done:true});return;}',
  ' setTimeout(loop,0); }',
  'onmessage=function(ev){var m=ev.data;',
- ' if(m.cmd==="start"){token=m.token;maxIter=m.maxIter;solver=Topo3D.createSolver(m.cfg);running=true;loop();}',
+ ' if(m.cmd==="start"){token=m.token;maxIter=m.maxIter;hist=[];solver=Topo3D.createSolver(m.cfg);running=true;loop();}',
  ' else if(m.cmd==="pause"){running=false;}',
  ' else if(m.cmd==="resume"){if(solver&&!running){running=true;loop();}}',
  '};'
@@ -1015,16 +1059,16 @@ function makeRunner(onMsg){
     return { start:function(m){ w.postMessage(m); }, pause:function(){ w.postMessage({cmd:'pause'}); },
              resume:function(){ w.postMessage({cmd:'resume'}); }, stop:function(){ w.terminate(); URL.revokeObjectURL(url); } };
   } catch (err) {
-    var solver = null, running = false, maxIter = 100, token = 0, timer = 0;
+    var solver = null, running = false, maxIter = 100, token = 0, timer = 0, hist = [];
     var loop = function(){
       if (!running || !solver) return;
       var st = solver.step();
-      onMsg({ token:token, x:new Float32Array(solver.xPhys), iter:st.iter, c:st.compliance, c0:st.c0, vol:st.volume, chg:st.change, beta:st.beta });
-      if (st.iter >= maxIter || (st.beta >= 16 && st.iter >= 80 && st.change < 0.02)) { running = false; onMsg({ token:token, done:true }); return; }
+      onMsg({ token:token, x:new Float32Array(solver.xPhys), iter:st.iter, c:st.compliance, c0:st.c0, vol:st.volume, chg:st.change, beta:st.beta, um:st.umax, tv:st.totalVol });
+      if (T3.shouldStop(hist, st)) { running = false; onMsg({ token:token, done:true }); return; }
       timer = setTimeout(loop, 0);
     };
     return {
-      start:function(m){ token = m.token; maxIter = m.maxIter; solver = T3.createSolver(m.cfg); running = true; loop(); },
+      start:function(m){ token = m.token; maxIter = m.maxIter; hist = []; solver = T3.createSolver(m.cfg); running = true; loop(); },
       pause:function(){ running = false; },
       resume:function(){ if (solver && !running) { running = true; loop(); } },
       stop:function(){ running = false; clearTimeout(timer); }
@@ -1101,7 +1145,7 @@ function drawDrawing(){
   ctx.setTransform(d, 0, 0, d, 0, 0);
   var views = [
     { x:r.fx, y:r.fy, w:r.fw, h:r.fh, mw:dm.W, mh:dm.H, label:'Front' },
-    { x:r.px, y:r.py, w:r.pw, h:r.ph, mw:dm.W, mh:dm.D, label:(dm.kind === 'chair' ? 'Plan, seen from below the seat' : dm.kind === 'shelf' ? 'Plan, seen from below the shelf' : (dm.kind === 'stool' || dm.kind === 'bench') ? 'Plan, seen from below the seat' : 'Plan, seen from below') },
+    { x:r.px, y:r.py, w:r.pw, h:r.ph, mw:dm.W, mh:dm.D, label:((dm.kind === 'chair' || dm.kind === 'lounge') ? 'Plan, seen from below the seat' : dm.kind === 'shelf' ? 'Plan, seen from below the shelf' : (dm.kind === 'stool' || dm.kind === 'bench' || dm.kind === 'lounge') ? 'Plan, seen from below the seat' : 'Plan, seen from below') },
     { x:r.sx, y:r.sy, w:r.sw, h:r.sh, mw:dm.D, mh:dm.H, label:'Side' }
   ];
   var st = gridStep(k);
@@ -1128,7 +1172,7 @@ function drawDrawing(){
   ctx.lineWidth = 1.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = ACCENT; ctx.fillStyle = ACCENT;
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   var kd = dm.kind;
-  if (kd === 'chair') {
+  if (kd === 'chair' || kd === 'lounge') {
     var sy = r.sy + r.sh - dm.seat * k, bx = r.sx + dm.zs * k, nA = Math.max(3, Math.floor((r.sx + r.sw - bx) / 30)), j;
     for (j = 0; j < nA; j++) arrow(ctx, bx + (j + 0.5) * (r.sx + r.sw - bx) / nA, sy - 26, sy - 3, 4);
     var by0 = sy - 8, by1 = r.sy + 14, nB = Math.max(3, Math.min(6, Math.floor((by0 - by1) / 30)));
@@ -1140,7 +1184,7 @@ function drawDrawing(){
   } else {
     var n = Math.max(6, Math.floor(r.fw / 34));
     for (var i = 0; i < n; i++) arrow(ctx, r.fx + (i + 0.5) * r.fw / n, r.fy - 26, r.fy - 3, 4);
-    ctx.fillText(kd === 'table' ? 'load along the top' : (kd === 'stool' || kd === 'bench') ? 'load on the seat' : 'load on the shelf', r.fx, r.fy - 31);
+    ctx.fillText(kd === 'table' ? 'load along the top' : (kd === 'stool' || kd === 'bench') ? 'load on the seat' : kd === 'pedestal' ? 'load on the top' : 'load on the shelf', r.fx, r.fy - 31);
   }
   // supports
   ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
@@ -1242,7 +1286,7 @@ function sync3d(){
   while (G.arrows.children.length) { var o = G.arrows.children.pop(); if (o.dispose) o.dispose(); }
   var kd = dm.kind, V3 = THREE.Vector3, add = function(dir, x, y, z){ G.arrows.add(new THREE.ArrowHelper(dir, new V3(x, y, z), 0.15, RED, 0.05, 0.034)); };
   var cellN = Math.max(0.09, Math.min(0.16, Wm / 6));
-  if (kd === 'chair') {
+  if (kd === 'chair' || kd === 'lounge') {
     var sm = dm.seat / 1000, zs = dm.zs / 1000, zt = dm.zt / 1000, nxa = Math.max(3, Math.round(Wm / 0.15)), nza = Math.max(3, Math.round((Dm - zs) / 0.15)), i, k;
     for (i = 0; i < nxa; i++) for (k = 0; k < nza; k++) add(new V3(0, -1, 0), (i + 0.5) / nxa * Wm - Wm / 2, sm + 0.17, -Dm / 2 + zs + (k + 0.5) / nza * (Dm - zs));
     var nya = Math.max(3, Math.round((Hm - sm) / 0.15));
@@ -1296,6 +1340,16 @@ function refresh(){
   if (state.view === '3d') { sched3d(); return; }
   if (!run.pending) run.pending = requestAnimationFrame(function(){ run.pending = 0; if (run.x) run.sil = sil3(); drawDrawing(); });
 }
+function real(){
+  var mt = MATS[state.mat], P = run.P;
+  $('rLoad').textContent = state.load + ' kg';
+  if (!mt || !run.um || !P) { $('rWeight').textContent = '-'; $('rSag').textContent = state.mat === 'rel' ? 'n/a' : '-'; return; }
+  var h = run.cell / 1000, F = state.load * 9.81;
+  var kg = run.tv * (P.symX ? 2 : 1) * (P.symZ ? 2 : 1) * h * h * h * mt.rho;
+  var mm = F * run.um / (mt.E * h) * 1000;
+  $('rWeight').textContent = (kg < 10 ? kg.toFixed(1) : Math.round(kg)) + ' kg';
+  $('rSag').textContent = mm < 0.1 ? (mm * 1000 < 10 ? (mm * 1000).toFixed(1) : Math.round(mm * 1000)) + ' \u00b5m' : mm < 10 ? mm.toFixed(2) + ' mm' : Math.round(mm) + ' mm';
+}
 function verdict(){
   var P = run.P, x = run.x, gain = run.iter && run.lastC ? run.c0 / run.lastC : 0, ok = x ? T3.connected(x, P.cfg) : false, g = 0, i;
   if (x) for (i = 0; i < x.length; i++) if (x[i] > 0.2 && x[i] < 0.8) g++;
@@ -1305,7 +1359,7 @@ function verdict(){
   else if (gray > 0.2) msg = 'The result is blurry. The smallest feature is large for this size, so lower it or raise the detail.';
   if (msg) { setStatus('warn', 'Check settings'); $('msg').textContent = msg; $('msg').className = 'note warn'; }
   else setStatus('done', 'Settled');
-  run.ok = !msg;
+  run.ok = !msg; real();
 }
 function onMsg(m){
   if (m.token !== run.token) return;
@@ -1321,6 +1375,7 @@ function onMsg(m){
   $('rIter').textContent = m.iter;
   $('rVol').textContent = (m.vol * 100).toFixed(1) + '%';
   $('rGain').textContent = 'x' + (run.c0 / m.c).toFixed(1);
+  run.um = m.um; run.tv = m.tv; real();
   refresh();
 }
 function restart(){
@@ -1347,7 +1402,9 @@ function bindRange(id, key){
   $(id).addEventListener('input', function(){ state[key] = +this.value; outputs(); schedule(); });
 }
 bindRange('iWidth', 'width'); bindRange('iDepth', 'depth'); bindRange('iHeight', 'height'); bindRange('iSeat', 'seat'); bindRange('iCurve', 'curve');
-bindRange('iVol', 'vol'); bindRange('iFeat', 'feat'); bindRange('iDeck', 'deck'); bindRange('iFoot', 'foot');
+bindRange('iVol', 'vol'); $('iLoad').addEventListener('input', function(){ state.load = +this.value; outputs(); real(); });
+document.querySelectorAll('input[name=mat]').forEach(function(r){ r.addEventListener('change', function(){ if (this.checked) { state.mat = this.value; real(); } }); });
+ bindRange('iFeat', 'feat'); bindRange('iDeck', 'deck'); bindRange('iFoot', 'foot');
 document.querySelectorAll('input[name=res]').forEach(function(r){
   r.addEventListener('change', function(){ state.detail = +this.value; schedule(); });
 });
