@@ -460,6 +460,36 @@ function init3d(){
     var arrows = new THREE.Group(); scene.add(arrows);
     G.R = R; G.scene = scene; G.cam = cam; G.sun = sun; G.arrows = arrows;
     G.mat = new THREE.MeshStandardMaterial({ color:0x353b43, roughness:0.5, metalness:0.05 });
+    G.woodU = { value:0 };
+    G.mat.onBeforeCompile = function(sh){
+      sh.uniforms.uWood = G.woodU;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', [
+        '#include <common>',
+        'uniform float uWood; varying vec3 vWp;',
+        'float h31(vec3 p){ p = fract(p*0.3183099 + vec3(0.71,0.113,0.419)); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }',
+        'float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);',
+        '  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x), mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x), f.y),',
+        '             mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x), mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x), f.y), f.z); }',
+        'vec3 oakCol(vec3 mm){',
+        '  vec3 p = mm * 0.001;',
+        '  float warp = vn(p*vec3(7.0,2.0,7.0))*0.65 + vn(p*vec3(19.0,5.0,19.0))*0.25;',
+        '  vec2 q = vec2(p.x + 0.09*p.y + 0.37, p.z - 0.05*p.y + 0.21);',
+        '  float r = length(q)*27.0 + warp*5.0;',
+        '  float ring = fract(r);',
+        '  float late = pow(ring, 2.6) * (1.0 - 0.6*smoothstep(0.93, 1.0, ring));',
+        '  float fib = vn(p*vec3(520.0,9.0,520.0));',
+        '  float fib2 = vn(p*vec3(1500.0,24.0,1500.0));',
+        '  float pore = smoothstep(0.80, 0.93, vn(p*vec3(170.0,5.0,170.0))) * (0.4 + 0.6*late);',
+        '  float tone = vn(p*vec3(3.0,1.2,3.0));',
+        '  vec3 light = vec3(0.72,0.50,0.28), dark = vec3(0.40,0.24,0.11);',
+        '  vec3 c = mix(light, dark, clamp(late*0.85 + (fib-0.5)*0.28 + (fib2-0.5)*0.12 + (tone-0.5)*0.22, 0.0, 1.0));',
+        '  c *= 1.0 - 0.38*pore;',
+        '  return pow(c, vec3(2.2));',
+        '}'
+      ].join('\n')).replace('#include <color_fragment>', '#include <color_fragment>\nif (uWood > 0.5) diffuseColor.rgb = oakCol(vWp);');
+    };
     G.target = new THREE.Vector3(0, 0.3, 0);
     G.ok = true;
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) G.auto = false;
@@ -573,7 +603,7 @@ function refresh(){
 }
 function applyMat(){
   var m = MATS[state.mat] || REL;
-  if (G.ok && G.mat) { G.mat.color.setHex(m.col); G.mat.roughness = m.rough; G.mat.metalness = m.metal; G.dirty = true; }
+  if (G.ok && G.mat) { G.woodU.value = (state.mat === 'oak') ? 1 : 0; G.mat.color.setHex(m.col); G.mat.roughness = m.rough; G.mat.metalness = m.metal; G.dirty = true; }
   PIX[0] = m.pix[0]; PIX[1] = m.pix[1]; PIX[2] = m.pix[2];
   if (state.view !== '3d') drawDrawing();
 }
