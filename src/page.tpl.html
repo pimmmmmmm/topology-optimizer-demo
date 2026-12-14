@@ -173,9 +173,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     <fieldset class="group">
       <legend>Material</legend>
       <div class="seg" id="segMat" role="radiogroup">
-        <label><input type="radio" name="mat" value="oak" checked><span>Oak</span></label>
+        <label><input type="radio" name="mat" value="oak"><span>Oak</span></label>
         <label><input type="radio" name="mat" value="alu"><span>Aluminium</span></label>
-        <label><input type="radio" name="mat" value="steel"><span>Steel</span></label>
+        <label><input type="radio" name="mat" value="steel" checked><span>Steel</span></label>
         <label><input type="radio" name="mat" value="nylon"><span>Nylon</span></label>
         <label><input type="radio" name="mat" value="rel"><span>Relative</span></label>
       </div>
@@ -223,7 +223,7 @@ var PRESETS = {
   shelf:{ label:'wall shelf', deckLabel:'Shelf thickness', width:[400,1600,50,800], depth:[200,600,50,400], height:[150,600,25,300], seat:[350,550,10,450], vol:[8,40,1,20], feat:[25,100,5,40], deck:[15,60,5,25], foot:[30,120,5,60], curve:[0,0,10,0] }
 };
 var VISIBLE = { pedestal:['Width','Depth','Height','Vol','Feat','Deck','Foot'], lounge:['Width','Depth','Height','Seat','Curve','Vol','Feat','Deck','Foot'], bench:['Width','Depth','Height','Vol','Feat','Deck','Foot'], table:['Width','Depth','Height','Vol','Feat','Deck','Foot'],                 chair:['Width','Depth','Height','Seat','Curve','Vol','Feat','Deck','Foot'], shelf:['Width','Depth','Height','Vol','Feat','Deck'] };
-var state = { load:120, mat:'oak', kind:'chair', width:450, depth:450, height:900, seat:450, curve:90, vol:25, feat:60, deck:0, foot:50, detail:3600, view:'draw' };
+var state = { load:120, mat:'steel', kind:'chair', width:450, depth:450, height:900, seat:450, curve:90, vol:25, feat:60, deck:0, foot:50, detail:3600, view:'draw' };
 var P_NAMES = ['Width','Depth','Height','Seat','Curve','Vol','Feat','Deck','Foot'];
 var LOADS = { table:150, bench:200, stool:120, chair:120, shelf:25, pedestal:60, lounge:140 };
 var MATS = { oak:{ E:11e9, rho:700, col:0x7a4e2b, rough:0.7, metal:0, pix:[0x8a,0x5a,0x33] }, alu:{ E:70e9, rho:2700, col:0xc4cad2, rough:0.42, metal:0.45, pix:[0x8e,0x97,0xa3] },
