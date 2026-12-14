@@ -1,4 +1,4 @@
-# Furniture topology optimizer
+# Topology optimizer
 
 A 3D topology optimization of furniture, running live in the browser. Pick a table, bench, chair, lounge chair, pedestal table or wall shelf, choose a material and a load, set the sizes in millimetres, how much material it may use and the smallest feature. A voxel solver then removes material where it carries little load. Read the result as a three-view drawing or as a 3D model you can turn, and export it as an SVG drawing or an STL file in millimetres.
 
